@@ -146,6 +146,9 @@ data class ActionRecord(
     val turnsBefore: Int,
 )
 
+// Immutable history is shared by replay checkpoints and speculative AI positions.
+class PositionVisit(val key: String, val turn: Int, val ballActionBy: Side?, val previous: PositionVisit?)
+
 data class GameState(
     val board: Board = Board.initial(),
     val phase: GamePhase = GamePhase.LAYOUT,
@@ -153,6 +156,10 @@ data class GameState(
     val winner: Side? = null,
     val records: List<ActionRecord> = emptyList(),
     val message: String = "布局阶段：白方先摆一枚棋。",
+    val currentRules: Boolean = true,
+    val defensiveAttempts: Int = 0,
+    val positions: PositionVisit? = null,
+    val warning: String = "",
 ) {
     companion object {
         fun initial(): GameState = GameState()

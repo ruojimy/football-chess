@@ -9,11 +9,11 @@ self.onmessage=({data:m})=>{
     }
     if(m.op==='choose'){
       for(const [side,line] of m.delta){const err=match.apply(side,line);if(err)throw Error(err);}
-      self.postMessage({line:bots[m.side].choose(match),side:m.side});return;
+      self.postMessage({line:bots[m.side].choose(match),side:m.side,at:m.at});return;
     }
     if(m.op==='round'){
       const result=footballArena.runRound(m.champion,m.weights,m.seed,progress=>postMessage({progress}));
       postMessage({result});
     }
-  }catch(e){postMessage({error:String(e.message||e)});}
+  }catch(e){postMessage({error:String(e.message||e),at:m.at});}
 };

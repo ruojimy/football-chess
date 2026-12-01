@@ -183,7 +183,7 @@ const {FootballMatch}=require('../web/football.js'),arena=require('../web/arena.
         assert.equal(again.closed,'');assert.equal(again.round,2);assert.deepEqual(again.actions,[]);
       }
     }
-    const c={generation:0,weights:[3300,175,104,9100],games:16,white:11,black:10,seed:123};
+    const c={rulesVersion:2,generation:0,weights:[3300,175,104,9100],games:16,white:11,black:10,seed:123};
     const rec=await call('/api/candidates',null,c,201);
     await call('/api/candidates',null,c,201);
     assert.equal((await call('/api/owner/inbox',owner)).length,1);

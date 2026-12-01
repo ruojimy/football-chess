@@ -5,6 +5,7 @@ import kotlin.math.max
 import kotlin.math.sign
 
 object ChessballRules {
+    const val DEFENSIVE_ATTEMPTS = 3
     fun sideByTurns(turns: Int): Side =
         if (turns % 4 == 0 || turns % 4 == 1) Side.WHITE else Side.BLACK
 
@@ -32,7 +33,7 @@ object ChessballRules {
         if (state.phase == GamePhase.FINISHED) return actions
 
         if (state.phase == GamePhase.PLAY) {
-            actions += GameAction.Catch(side)
+            if (kingCatchPositions(state, side) != null) actions += GameAction.Catch(side)
             for (from in state.board.positions()) {
                 val piece = state.board[from].piece ?: continue
                 if (piece.side != side) continue
@@ -89,6 +90,7 @@ object ChessballRules {
         if (state.phase != GamePhase.BALL_PLACEMENT) return reject(state, "现在不是放球阶段。")
         if (!action.at.inside()) return reject(state, "坐标越界。")
         val square = state.board[action.at]
+        if (state.currentRules && action.at.col !in 5..8) return reject(state, "黑方须在中场（第 5 至 8 列）放球。")
         if (!square.terrain.acceptsMove || square.piece != null || square.looseBall) {
             return reject(state, "球只能放到空棋盘格。")
         }
@@ -105,7 +107,7 @@ object ChessballRules {
         val piece = fromSquare.piece ?: return reject(state, "起点没有棋子。")
         val side = activeSide(state)
         if (piece.side != side) return reject(state, "现在轮到${sideName(side)}。")
-        if (!moveStepRemaining(piece.side, state.turns)) return reject(state, "两步已用完，持球时只能传/踢释放球。")
+        if (!moveStepRemaining(piece.side, state.turns)) return reject(state, "现在是${sideName(sideByTurns(state.turns))}的移动回合，持球方只能传球或射门。")
 
         val toSquare = state.board[action.to]
         if (!toSquare.terrain.acceptsMove || toSquare.piece != null) return reject(state, "目标格不能移动进入。")
@@ -149,6 +151,7 @@ object ChessballRules {
 
         val target = state.board[action.to]
         if (!target.terrain.isBoardCell || target.looseBall) return reject(state, "球不能踢到这里。")
+        val ownGoal = if (piece.side == Side.WHITE) Terrain.WHITE_GOAL else Terrain.BLACK_GOAL
 
         val cells = state.board.toMutableCells()
         cells[action.from.row][action.from.col] = fromSquare.copy(piece = piece.copy(hasBall = false))
@@ -164,17 +167,23 @@ object ChessballRules {
             } else {
                 target.copy(looseBall = true)
             }
+        } else if (state.currentRules) {
+            cells[action.to.row][action.to.col] = target.copy(looseBall = true)
         }
 
         val phase = if (winner == null) GamePhase.PLAY else GamePhase.FINISHED
         val board = Board.from(cells)
-        val message = winner?.let { "${sideName(it)}进球获胜。" }
+        val message = winner?.let {
+            if (state.currentRules && target.terrain == ownGoal) "${sideName(piece.side)}乌龙球，${sideName(it)}获胜。"
+            else "${sideName(it)}进球获胜。"
+        }
             ?: "${sideName(activeSide(state.copy(board = board)))}行动。"
         return accept(state, board, phase, state.turns, winner, action, piece.side, message)
     }
 
     fun kingCatchPositions(state: GameState, side: Side): Pair<Position, Position>? {
         if (state.phase != GamePhase.PLAY) return null
+        if (state.currentRules && side != sideByTurns(state.turns) && state.defensiveAttempts >= DEFENSIVE_ATTEMPTS) return null
         val king = state.board.positions().firstOrNull { pos ->
             state.board[pos].piece == Piece(side, PieceKind.KING)
         } ?: return null
@@ -187,8 +196,19 @@ object ChessballRules {
 
     private fun catch(state: GameState, action: GameAction.Catch): RuleResult {
         if (state.phase != GamePhase.PLAY) return reject(state, "现在不是对局阶段。")
-        val (kingPos, source) = kingCatchPositions(state, action.side)
-            ?: return reject(state, "王八格内没有可抢的球。")
+        val defending = state.currentRules && action.side != sideByTurns(state.turns)
+        if (defending && state.defensiveAttempts >= DEFENSIVE_ATTEMPTS) {
+            return reject(state, "本次防守回合的三次抢球机会已用完。")
+        }
+        val target = kingCatchPositions(state, action.side)
+        if (target == null) {
+            if (!defending) return reject(state, "王八格内没有可抢的球。")
+            // A miss spends an attempt but creates no new board position or pass-chain event.
+            return RuleResult(state.copy(defensiveAttempts = state.defensiveAttempts + 1,
+                records = state.records + ActionRecord(action, action.side, state.turns),
+                message = "${sideName(action.side)}王抢空。"))
+        }
+        val (kingPos, source) = target
 
         val cells = state.board.toMutableCells()
         val sourceSquare = state.board[source]
@@ -301,17 +321,58 @@ object ChessballRules {
         action: GameAction,
         side: Side?,
         message: String,
-    ): RuleResult =
-        RuleResult(
-            old.copy(
+    ): RuleResult {
+        val next = old.copy(
                 board = board,
                 phase = phase,
                 turns = turns,
                 winner = winner,
                 records = old.records + ActionRecord(action, side, old.turns),
                 message = message,
-            ),
+                warning = "",
         )
+        if (!old.currentRules || phase != GamePhase.PLAY) return RuleResult(next)
+        val turn = turns / 2
+        val attempts = when {
+            turn != old.turns / 2 -> 0
+            action is GameAction.Catch && action.side != sideByTurns(turns) -> old.defensiveAttempts + 1
+            else -> old.defensiveAttempts
+        }
+        val key = buildString {
+            append(turns % 4)
+            for (r in 0..8) for (c in 1..12) {
+                val cell = board[Position(r, c)]
+                val p = cell.piece
+                val value = if (p == null) (if (cell.looseBall) 1 else 0)
+                    else 2 + p.kind.ordinal + 5 * p.side.ordinal + (if (p.hasBall) 10 else 0)
+                append(('A'.code + value).toChar())
+            }
+        }
+        val handler = if (action is GameAction.Kick || action is GameAction.Catch) side else null
+        val visit = PositionVisit(key, turn, handler, old.positions)
+        var past = old.positions
+        var sameChain = handler != null
+        var inChain = 1
+        var distinctTurns = 1
+        var lastTurn = turn
+        while (past != null) {
+            if (past.key == key) {
+                if (sameChain && past.turn == turn) inChain++
+                if (past.turn != lastTurn) { distinctTurns++; lastTurn = past.turn }
+            }
+            sameChain = sameChain && past.ballActionBy == handler && past.turn == turn
+            past = past.previous
+        }
+        val tracked = next.copy(positions = visit, defensiveAttempts = attempts)
+        return RuleResult(when {
+            inChain >= 3 && handler != null -> tracked.copy(phase = GamePhase.FINISHED, winner = handler.opponent,
+                message = "${sideName(handler)}同回合连续传球三次重复，${sideName(handler.opponent)}胜。")
+            distinctTurns >= 3 -> tracked.copy(phase = GamePhase.FINISHED, message = "不同回合三次重复局面，和棋。")
+            inChain == 2 && handler != null -> tracked.copy(warning = "警告：本回合传球第二次出现相同局面，再次重复将判${sideName(handler)}负。")
+            distinctTurns == 2 -> tracked.copy(warning = "相同局面已出现在两个不同回合，第三个回合再次出现将判和。")
+            else -> tracked
+        })
+    }
 
     private fun reject(state: GameState, message: String): RuleResult =
         RuleResult(state.copy(message = message), message)

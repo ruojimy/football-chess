@@ -10,12 +10,15 @@
 <section id="solo" hidden><h2>本地对弈</h2><div class="tools"><select id="players" aria-label="对弈方式"><option value="BLACK">人先手 · AI 执黑</option><option value="WHITE">AI 先手 · 人执黑</option><option value="local">同屏双人</option><option value="both">双 AI</option></select><span id="soloTime" class="timeChoice"></span><label><input id="fast" type="checkbox"> AI 加速</label><button class="primary" id="start">开始对弈</button></div>
 <div class="library"><h3>我的棋谱</h3><div class="tools"><select id="archiveList" aria-label="选择棋谱" disabled></select><button id="load" disabled>打开复盘</button></div><p id="libraryStatus" role="status"></p></div></section>
 <section id="game" hidden><div class="title"><h2 id="tableTitle">棋局</h2><button id="exit">退出棋局</button></div>
+<section id="scoreboard" aria-label="房间积分" hidden><h3>房间积分</h3><table><thead><tr><th>玩家</th><th>胜</th><th>负</th><th>和</th><th>积分</th></tr></thead><tbody id="scoreRows"></tbody></table></section>
 <div class="tools" id="roomTools" hidden>
 <button id="changeSide" hidden>更换先后手</button>
 <button id="rematch" hidden>原先后手重开</button><button id="swapRematch" hidden>换先后手重开</button>
 <span id="offerText" role="status"></span><button class="primary" id="accept" hidden>同意重开</button><button id="decline" hidden>拒绝</button><button id="cancel" hidden>撤回申请</button>
 <details id="endOptions" hidden><summary>更多对局操作</summary><div class="tools"><button id="drawOffer">提和</button><button id="resign">认输</button><button id="confirmResign" hidden>确认认输</button><button id="keepPlaying" hidden>继续对局</button></div></details>
 </div><div id="clockBar" class="tools" hidden><span id="whiteClock" role="timer" aria-live="off"></span><span id="blackClock" role="timer" aria-live="off"></span></div><p id="gameStatus" role="status"></p><div id="board" aria-label="足球棋棋盘"></div>
+<p id="ruleWarning" role="alert" hidden></p>
+<details><summary>对局规则与计分</summary><p>黑方在第 5–8 列放球。每方轮流走两步，传球和射门不耗步数。王可抢相邻八格的地面球、队友球或对手球。己方移动回合不限次数；每个对方移动回合可尝试三次，抢空也用一次。抢断后可连续传踢；球权释放后，原方继续剩余步数。电脑也可在棋盘上滚动滚轮抢球。</p><p>同一方在同一移动回合连续传接球，局面第二次出现时警告，第三次判该方负。相同局面在三个不同的移动回合出现判和。乌龙球由对方获胜。</p><p>房间按玩家累计：胜 1 分，和 0.5 分，负 0 分。换边保留各自积分；双方同意中途重开不计分。双方入座并开始布局后，退出进行中的棋局按负计。</p></details>
 <div id="playTools" class="tools"><button id="move" title="左键选棋，再左键点目标格">走子</button><button id="kick" title="右键选持球棋子，再右键点目标格；也可点此按钮后左键操作">传 / 踢</button><button id="catchWhite">白王抢球</button><button id="catchBlack">黑王抢球</button><button id="undo">撤销</button><button id="save">保存棋谱</button></div>
 <div id="replayTools" hidden><div class="tools"><button id="first">开局</button><button id="previous">上一步</button><button id="redo">下一步</button><button id="last">末步</button></div><input type="range" id="scrub" aria-label="复盘步数" min="0" step="1"></div><p id="turn"></p></section>
 <section id="arena" hidden><h2>志愿 AI 擂台</h2><p>在本机变异 AI 参数，每轮 8 组相同开局交换黑白，共 16 局。胜得 1 分，和得半分。总得分达 10 分且两色均至少 4 分，才提交给作者复赛。</p><div class="tools"><button id="train" class="primary">开始贡献算力</button><button id="stop" disabled>停止训练</button></div><p id="progress" role="status">训练尚未开始</p></section>

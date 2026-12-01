@@ -31,19 +31,14 @@
     const g=new engine.FootballMatch();
     for(const [s,l] of open)if(g.apply(s,l))throw Error('布局复现失败');
     const bots={WHITE:bot('WHITE',seed,white),BLACK:bot('BLACK',~seed,black)};
-    const repetitions=new Map();
     for(let ply=0;ply<240;ply++){
       // A defending king may claim the ball while the opponent is active.
       const other=g.actor==='WHITE'?'BLACK':'WHITE';
-      const catchLine='C '+other;
-      if(g.apply(other,catchLine)){
-        const side=g.actor,line=bots[side].choose(g);
-        if(!line)return 'DRAW';
-        const err=g.apply(side,line);if(err)throw Error(err);
-      }
-      if(g.winner)return g.winner;
-      const key=g.turns%4+':'+g.cells().join('/');
-      const visits=(repetitions.get(key)||0)+1;if(visits>=3)return 'DRAW';repetitions.set(key,visits);
+      const side=g.catchSource(other)?other:g.actor;
+      const line=bots[side].choose(g);
+      if(!line)return 'DRAW';
+      const err=g.apply(side,line);if(err)throw Error(err);
+      if(g.phase==='FINISHED')return g.winner||'DRAW';
     }
     return 'DRAW';
   }
@@ -58,7 +53,7 @@
         onGame({done:pair*2+(asWhite?1:2),white,black});
       }
     }
-    return {generation:champion.generation,weights,seed,games:model.games,white,black};
+    return {rulesVersion:2,generation:champion.generation,weights,seed,games:model.games,white,black};
   }
   return {bot,mutate,opening,play,runRound};
 });

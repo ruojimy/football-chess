@@ -239,6 +239,7 @@ if (typeof Math.clz32 === 'undefined') {
   initMetadataForClass(Kick, 'Kick');
   initMetadataForClass(Catch, 'Catch');
   initMetadataForClass(ActionRecord, 'ActionRecord');
+  initMetadataForClass(PositionVisit, 'PositionVisit');
   initMetadataForCompanion(Companion_12);
   initMetadataForClass(GameState, 'GameState', GameState);
   initMetadataForClass(RuleResult, 'RuleResult');
@@ -5210,10 +5211,11 @@ if (typeof Math.clz32 === 'undefined') {
     var source = tmp0_safe_receiver == null ? null : tmp0_safe_receiver.second_1;
     if (!(source == null)) {
       var catch_0 = new Catch($this.realSide_1);
-      var after = normalizedBoardForMemory($this, ChessballRules_instance.apply_drv72p_k$(state, catch_0).state_1.board_1);
+      var caught = ChessballRules_instance.apply_drv72p_k$(state, catch_0).state_1;
+      var after = normalizedBoardForMemory($this, caught.board_1);
       var tmp1_safe_receiver = state.board_1.get_vahm3r_k$(source).piece_1;
       var teammate = equals(tmp1_safe_receiver == null ? null : tmp1_safe_receiver.side_1, $this.realSide_1);
-      if (!teammate || (!hasDirectGoalKick($this, board, true, aiTurns) && repeatedPositionPenalty($this, after, aiTurns) === 0)) {
+      if (!equals(caught.winner_1, $this.realSide_1.get_opponent_ywvw0q_k$()) && (!teammate || (!hasDirectGoalKick($this, board, true, aiTurns) && repeatedPositionPenalty($this, after, aiTurns) === 0))) {
         rememberPosition($this, board, aiTurns);
         rememberPosition($this, after, aiTurns);
         return catch_0;
@@ -5231,8 +5233,9 @@ if (typeof Math.clz32 === 'undefined') {
     }
     var selected = tmp;
     var action = useMirror ? toAction(mirrorBack(selected, $this), $this) : toAction(selected, $this);
+    var result = ChessballRules_instance.apply_drv72p_k$(state, action);
     var tmp_0;
-    if (ChessballRules_instance.apply_drv72p_k$(state, action).get_accepted_3q6ttc_k$()) {
+    if (result.get_accepted_3q6ttc_k$() && !equals(result.state_1.winner_1, $this.realSide_1.get_opponent_ywvw0q_k$())) {
       rememberExecutedKick($this, toMatrix($this, state.board_1), useMirror ? mirrorBack(selected, $this) : selected);
       var after_0 = copyOfMatrix(board, $this);
       applySearchMove($this, after_0, selected);
@@ -5286,8 +5289,9 @@ if (typeof Math.clz32 === 'undefined') {
       // Inline function 'com.xiech.chessball.core.CppSoftwareAiPort.fallbackLegal.<anonymous>' call
       var result = ChessballRules_instance.apply_drv72p_k$(state, item);
       var tmp;
-      if (!result.get_accepted_3q6ttc_k$()) {
-        tmp = -2147483648;
+      if (result.state_1.phase_1.equals(GamePhase_FINISHED_getInstance())) {
+        var tmp0_subject = result.state_1.winner_1;
+        tmp = equals(tmp0_subject, $this.realSide_1) ? 10000000 : tmp0_subject == null ? 0 : -10000000;
       } else {
         var resultBoard = normalizedBoardForMemory($this, result.state_1.board_1);
         tmp = evaluatePosition($this, toMatrix($this, result.state_1.board_1), $this.realSide_1.equals(Side_BLACK_getInstance()), result.state_1.turns_1) - repeatedPositionPenalty($this, resultBoard, normalizedTurnsForMemory($this, result.state_1.turns_1)) | 0;
@@ -8634,6 +8638,15 @@ if (typeof Math.clz32 === 'undefined') {
     if (!action.at_1.inside_jksphg_k$())
       return reject($this, state, '\u5750\u6807\u8D8A\u754C\u3002');
     var square = state.board_1.get_vahm3r_k$(action.at_1);
+    var tmp;
+    if (state.currentRules_1) {
+      var containsArg = action.at_1.col_1;
+      tmp = !(5 <= containsArg ? containsArg <= 8 : false);
+    } else {
+      tmp = false;
+    }
+    if (tmp)
+      return reject($this, state, '\u9ED1\u65B9\u987B\u5728\u4E2D\u573A\uFF08\u7B2C 5 \u81F3 8 \u5217\uFF09\u653E\u7403\u3002');
     if (!square.terrain_1.get_acceptsMove_oktmk3_k$() || !(square.piece_1 == null) || square.looseBall_1) {
       return reject($this, state, '\u7403\u53EA\u80FD\u653E\u5230\u7A7A\u68CB\u76D8\u683C\u3002');
     }
@@ -8658,7 +8671,7 @@ if (typeof Math.clz32 === 'undefined') {
     if (!piece.side_1.equals(side))
       return reject($this, state, '\u73B0\u5728\u8F6E\u5230' + $this.sideName_z1xwzw_k$(side) + '\u3002');
     if (!$this.moveStepRemaining_dtwyp1_k$(piece.side_1, state.turns_1))
-      return reject($this, state, '\u4E24\u6B65\u5DF2\u7528\u5B8C\uFF0C\u6301\u7403\u65F6\u53EA\u80FD\u4F20/\u8E22\u91CA\u653E\u7403\u3002');
+      return reject($this, state, '\u73B0\u5728\u662F' + $this.sideName_z1xwzw_k$($this.sideByTurns_f19tf4_k$(state.turns_1)) + '\u7684\u79FB\u52A8\u56DE\u5408\uFF0C\u6301\u7403\u65B9\u53EA\u80FD\u4F20\u7403\u6216\u5C04\u95E8\u3002');
     var toSquare = state.board_1.get_vahm3r_k$(action.to_1);
     if (!toSquare.terrain_1.get_acceptsMove_oktmk3_k$() || !(toSquare.piece_1 == null))
       return reject($this, state, '\u76EE\u6807\u683C\u4E0D\u80FD\u79FB\u52A8\u8FDB\u5165\u3002');
@@ -8676,10 +8689,10 @@ if (typeof Math.clz32 === 'undefined') {
     var nextTurns = state.turns_1 + 1 | 0;
     var board = Companion_instance_11.from_9310bl_k$(cells);
     var tmp_0;
-    if ($this.needsBallRelease_j3d7bo_k$(state.copy$default_kz7ifk_k$(board, VOID, nextTurns))) {
+    if ($this.needsBallRelease_j3d7bo_k$(state.copy$default_re1yhg_k$(board, VOID, nextTurns))) {
       tmp_0 = $this.sideName_z1xwzw_k$(piece.side_1) + '\u4E24\u6B65\u5DF2\u7528\u5B8C\uFF0C\u8BF7\u4F20/\u8E22\u7403\u91CA\u653E\u7403\u6743\u3002';
     } else {
-      tmp_0 = $this.sideName_z1xwzw_k$($this.activeSide_uiw03i_k$(state.copy$default_kz7ifk_k$(board, VOID, nextTurns))) + '\u884C\u52A8\u3002';
+      tmp_0 = $this.sideName_z1xwzw_k$($this.activeSide_uiw03i_k$(state.copy$default_re1yhg_k$(board, VOID, nextTurns))) + '\u884C\u52A8\u3002';
     }
     var message = tmp_0;
     return accept($this, state, board, GamePhase_PLAY_getInstance(), nextTurns, null, action, piece.side_1, message);
@@ -8711,6 +8724,7 @@ if (typeof Math.clz32 === 'undefined') {
     var target = state.board_1.get_vahm3r_k$(action.to_1);
     if (!target.terrain_1.get_isBoardCell_6t6rxx_k$() || target.looseBall_1)
       return reject($this, state, '\u7403\u4E0D\u80FD\u8E22\u5230\u8FD9\u91CC\u3002');
+    var ownGoal = piece.side_1.equals(Side_WHITE_getInstance()) ? Terrain_WHITE_GOAL_getInstance() : Terrain_BLACK_GOAL_getInstance();
     var cells = state.board_1.toMutableCells_gd38d6_k$();
     cells[action.from_1.row_1][action.from_1.col_1] = fromSquare.copy$default_gwj49v_k$(VOID, piece.copy$default_95mse4_k$(VOID, VOID, false));
     var winner;
@@ -8734,6 +8748,8 @@ if (typeof Math.clz32 === 'undefined') {
         tmp_1 = target.copy$default_gwj49v_k$(VOID, VOID, true);
       }
       tmp_0[action.to_1.col_1] = tmp_1;
+    } else if (state.currentRules_1) {
+      cells[action.to_1.row_1][action.to_1.col_1] = target.copy$default_gwj49v_k$(VOID, VOID, true);
     }
     var phase = winner == null ? GamePhase_PLAY_getInstance() : GamePhase_FINISHED_getInstance();
     var board = Companion_instance_11.from_9310bl_k$(cells);
@@ -8745,39 +8761,44 @@ if (typeof Math.clz32 === 'undefined') {
       // Inline function 'kotlin.let' call
       // Inline function 'kotlin.contracts.contract' call
       // Inline function 'com.xiech.chessball.core.ChessballRules.kick.<anonymous>' call
-      tmp_2 = ChessballRules_instance.sideName_z1xwzw_k$(tmp2_safe_receiver) + '\u8FDB\u7403\u83B7\u80DC\u3002';
+      tmp_2 = state.currentRules_1 && target.terrain_1.equals(ownGoal) ? ChessballRules_instance.sideName_z1xwzw_k$(piece.side_1) + '\u4E4C\u9F99\u7403\uFF0C' + ChessballRules_instance.sideName_z1xwzw_k$(tmp2_safe_receiver) + '\u83B7\u80DC\u3002' : ChessballRules_instance.sideName_z1xwzw_k$(tmp2_safe_receiver) + '\u8FDB\u7403\u83B7\u80DC\u3002';
     }
     var tmp3_elvis_lhs = tmp_2;
-    var message = tmp3_elvis_lhs == null ? $this.sideName_z1xwzw_k$($this.activeSide_uiw03i_k$(state.copy$default_kz7ifk_k$(board))) + '\u884C\u52A8\u3002' : tmp3_elvis_lhs;
+    var message = tmp3_elvis_lhs == null ? $this.sideName_z1xwzw_k$($this.activeSide_uiw03i_k$(state.copy$default_re1yhg_k$(board))) + '\u884C\u52A8\u3002' : tmp3_elvis_lhs;
     return accept($this, state, board, phase, state.turns_1, winner, action, piece.side_1, message);
   }
   function catch_0($this, state, action) {
     if (!state.phase_1.equals(GamePhase_PLAY_getInstance()))
       return reject($this, state, '\u73B0\u5728\u4E0D\u662F\u5BF9\u5C40\u9636\u6BB5\u3002');
-    var tmp0_elvis_lhs = $this.kingCatchPositions_g7aysv_k$(state, action.side_1);
-    var tmp;
-    if (tmp0_elvis_lhs == null) {
-      return reject($this, state, '\u738B\u516B\u683C\u5185\u6CA1\u6709\u53EF\u62A2\u7684\u7403\u3002');
-    } else {
-      tmp = tmp0_elvis_lhs;
+    var defending = state.currentRules_1 && !action.side_1.equals($this.sideByTurns_f19tf4_k$(state.turns_1));
+    if (defending && state.defensiveAttempts_1 >= 3) {
+      return reject($this, state, '\u672C\u6B21\u9632\u5B88\u56DE\u5408\u7684\u4E09\u6B21\u62A2\u7403\u673A\u4F1A\u5DF2\u7528\u5B8C\u3002');
     }
-    var _destruct__k2r9zo = tmp;
-    var kingPos = _destruct__k2r9zo.component1_7eebsc_k$();
-    var source = _destruct__k2r9zo.component2_7eebsb_k$();
+    var target = $this.kingCatchPositions_g7aysv_k$(state, action.side_1);
+    if (target == null) {
+      if (!defending)
+        return reject($this, state, '\u738B\u516B\u683C\u5185\u6CA1\u6709\u53EF\u62A2\u7684\u7403\u3002');
+      var tmp0_defensiveAttempts = state.defensiveAttempts_1 + 1 | 0;
+      var tmp1_records = plus_0(state.records_1, new ActionRecord(action, action.side_1, state.turns_1));
+      var tmp2_message = $this.sideName_z1xwzw_k$(action.side_1) + '\u738B\u62A2\u7A7A\u3002';
+      return new RuleResult(state.copy$default_re1yhg_k$(VOID, VOID, VOID, VOID, tmp1_records, tmp2_message, VOID, tmp0_defensiveAttempts));
+    }
+    var kingPos = target.component1_7eebsc_k$();
+    var source = target.component2_7eebsb_k$();
     var cells = state.board_1.toMutableCells_gd38d6_k$();
     var sourceSquare = state.board_1.get_vahm3r_k$(source);
-    var tmp_0 = cells[source.row_1];
-    var tmp_1;
+    var tmp = cells[source.row_1];
+    var tmp_0;
     if (!(sourceSquare.piece_1 == null)) {
-      tmp_1 = sourceSquare.copy$default_gwj49v_k$(VOID, sourceSquare.piece_1.copy$default_95mse4_k$(VOID, VOID, false));
+      tmp_0 = sourceSquare.copy$default_gwj49v_k$(VOID, sourceSquare.piece_1.copy$default_95mse4_k$(VOID, VOID, false));
     } else {
-      tmp_1 = sourceSquare.copy$default_gwj49v_k$(VOID, VOID, false);
+      tmp_0 = sourceSquare.copy$default_gwj49v_k$(VOID, VOID, false);
     }
-    tmp_0[source.col_1] = tmp_1;
+    tmp[source.col_1] = tmp_0;
     var kingSquare = state.board_1.get_vahm3r_k$(kingPos);
-    var tmp_2 = cells[kingPos.row_1];
-    var tmp1_safe_receiver = kingSquare.piece_1;
-    tmp_2[kingPos.col_1] = kingSquare.copy$default_gwj49v_k$(VOID, tmp1_safe_receiver == null ? null : tmp1_safe_receiver.copy$default_95mse4_k$(VOID, VOID, true));
+    var tmp_1 = cells[kingPos.row_1];
+    var tmp3_safe_receiver = kingSquare.piece_1;
+    tmp_1[kingPos.col_1] = kingSquare.copy$default_gwj49v_k$(VOID, tmp3_safe_receiver == null ? null : tmp3_safe_receiver.copy$default_95mse4_k$(VOID, VOID, true));
     var board = Companion_instance_11.from_9310bl_k$(cells);
     return accept($this, state, board, GamePhase_PLAY_getInstance(), state.turns_1, null, action, action.side_1, $this.sideName_z1xwzw_k$(action.side_1) + '\u738B\u62A2\u5230\u7403\u3002');
   }
@@ -8962,10 +8983,93 @@ if (typeof Math.clz32 === 'undefined') {
     return this_0.build_nmwvly_k$();
   }
   function accept($this, old, board, phase, turns, winner, action, side, message) {
-    return new RuleResult(old.copy_v46eib_k$(board, phase, turns, winner, plus_0(old.records_1, new ActionRecord(action, side, old.turns_1)), message));
+    var next = old.copy$default_re1yhg_k$(board, phase, turns, winner, plus_0(old.records_1, new ActionRecord(action, side, old.turns_1)), message, VOID, VOID, VOID, '');
+    if (!old.currentRules_1 || !phase.equals(GamePhase_PLAY_getInstance()))
+      return new RuleResult(next);
+    var turn = turns / 2 | 0;
+    var tmp;
+    if (!(turn === (old.turns_1 / 2 | 0))) {
+      tmp = 0;
+    } else {
+      var tmp_0;
+      if (action instanceof Catch) {
+        tmp_0 = !action.side_1.equals($this.sideByTurns_f19tf4_k$(turns));
+      } else {
+        tmp_0 = false;
+      }
+      if (tmp_0) {
+        tmp = old.defensiveAttempts_1 + 1 | 0;
+      } else {
+        tmp = old.defensiveAttempts_1;
+      }
+    }
+    var attempts = tmp;
+    // Inline function 'kotlin.text.buildString' call
+    // Inline function 'kotlin.contracts.contract' call
+    // Inline function 'kotlin.apply' call
+    var this_0 = StringBuilder_init_$Create$_0();
+    // Inline function 'kotlin.contracts.contract' call
+    // Inline function 'com.xiech.chessball.core.ChessballRules.accept.<anonymous>' call
+    this_0.append_uppzia_k$(turns % 4 | 0);
+    var inductionVariable = 0;
+    if (inductionVariable <= 8)
+      do {
+        var r = inductionVariable;
+        inductionVariable = inductionVariable + 1 | 0;
+        var inductionVariable_0 = 1;
+        if (inductionVariable_0 <= 12)
+          do {
+            var c = inductionVariable_0;
+            inductionVariable_0 = inductionVariable_0 + 1 | 0;
+            var cell = board.get_vahm3r_k$(new Position(r, c));
+            var p = cell.piece_1;
+            var value = p == null ? cell.looseBall_1 ? 1 : 0 : ((2 + p.kind_1.ordinal_1 | 0) + imul(5, p.side_1.ordinal_1) | 0) + (p.hasBall_1 ? 10 : 0) | 0;
+            // Inline function 'kotlin.code' call
+            var this_1 = _Char___init__impl__6a9atx(65);
+            var tmp$ret$0 = Char__toInt_impl_vasixd(this_1);
+            this_0.append_58al37_k$(numberToChar(tmp$ret$0 + value | 0));
+          }
+           while (inductionVariable_0 <= 12);
+      }
+       while (inductionVariable <= 8);
+    var key = this_0.toString();
+    var tmp_1;
+    var tmp_2;
+    if (action instanceof Kick) {
+      tmp_2 = true;
+    } else {
+      tmp_2 = action instanceof Catch;
+    }
+    if (tmp_2) {
+      tmp_1 = side;
+    } else {
+      tmp_1 = null;
+    }
+    var handler = tmp_1;
+    var visit = new PositionVisit(key, turn, handler, old.positions_1);
+    var past = old.positions_1;
+    var sameChain = !(handler == null);
+    var inChain = 1;
+    var distinctTurns = 1;
+    var lastTurn = turn;
+    while (!(past == null)) {
+      if (past.key_1 === key) {
+        if (sameChain && past.turn_1 === turn) {
+          inChain = inChain + 1 | 0;
+        }
+        if (!(past.turn_1 === lastTurn)) {
+          distinctTurns = distinctTurns + 1 | 0;
+          lastTurn = past.turn_1;
+        }
+      }
+      sameChain = (sameChain && equals(past.ballActionBy_1, handler) && past.turn_1 === turn);
+      past = past.previous_1;
+    }
+    var tracked = next.copy$default_re1yhg_k$(VOID, VOID, VOID, VOID, VOID, VOID, VOID, attempts, visit);
+    return new RuleResult(inChain >= 3 && !(handler == null) ? tracked.copy$default_re1yhg_k$(VOID, GamePhase_FINISHED_getInstance(), VOID, handler.get_opponent_ywvw0q_k$(), VOID, $this.sideName_z1xwzw_k$(handler) + '\u540C\u56DE\u5408\u8FDE\u7EED\u4F20\u7403\u4E09\u6B21\u91CD\u590D\uFF0C' + $this.sideName_z1xwzw_k$(handler.get_opponent_ywvw0q_k$()) + '\u80DC\u3002') : distinctTurns >= 3 ? tracked.copy$default_re1yhg_k$(VOID, GamePhase_FINISHED_getInstance(), VOID, VOID, VOID, '\u4E0D\u540C\u56DE\u5408\u4E09\u6B21\u91CD\u590D\u5C40\u9762\uFF0C\u548C\u68CB\u3002') : inChain === 2 && !(handler == null) ? tracked.copy$default_re1yhg_k$(VOID, VOID, VOID, VOID, VOID, VOID, VOID, VOID, VOID, '\u8B66\u544A\uFF1A\u672C\u56DE\u5408\u4F20\u7403\u7B2C\u4E8C\u6B21\u51FA\u73B0\u76F8\u540C\u5C40\u9762\uFF0C\u518D\u6B21\u91CD\u590D\u5C06\u5224' + $this.sideName_z1xwzw_k$(handler) + '\u8D1F\u3002') : distinctTurns === 2 ? tracked.copy$default_re1yhg_k$(VOID, VOID, VOID, VOID, VOID, VOID, VOID, VOID, VOID, '\u76F8\u540C\u5C40\u9762\u5DF2\u51FA\u73B0\u5728\u4E24\u4E2A\u4E0D\u540C\u56DE\u5408\uFF0C\u7B2C\u4E09\u4E2A\u56DE\u5408\u518D\u6B21\u51FA\u73B0\u5C06\u5224\u548C\u3002') : tracked);
   }
   function reject($this, state, message) {
-    return new RuleResult(state.copy$default_kz7ifk_k$(VOID, VOID, VOID, VOID, VOID, message), message);
+    return new RuleResult(state.copy$default_re1yhg_k$(VOID, VOID, VOID, VOID, VOID, message), message);
   }
   function ChessballRules$findBallHolder$lambda($board) {
     return function (pos) {
@@ -8999,6 +9103,7 @@ if (typeof Math.clz32 === 'undefined') {
     };
   }
   function ChessballRules() {
+    this.DEFENSIVE_ATTEMPTS_1 = 3;
   }
   protoOf(ChessballRules).sideByTurns_f19tf4_k$ = function (turns) {
     return (turns % 4 | 0) === 0 || (turns % 4 | 0) === 1 ? Side_WHITE_getInstance() : Side_BLACK_getInstance();
@@ -9055,9 +9160,11 @@ if (typeof Math.clz32 === 'undefined') {
     if (state.phase_1.equals(GamePhase_FINISHED_getInstance()))
       return actions;
     if (state.phase_1.equals(GamePhase_PLAY_getInstance())) {
-      // Inline function 'kotlin.collections.plusAssign' call
-      var element = new Catch(side);
-      actions.add_utx5q5_k$(element);
+      if (!(this.kingCatchPositions_g7aysv_k$(state, side) == null)) {
+        // Inline function 'kotlin.collections.plusAssign' call
+        var element = new Catch(side);
+        actions.add_utx5q5_k$(element);
+      }
       var _iterator__ex2g4s = state.board_1.positions_s8dgfe_k$().iterator_jk1svi_k$();
       $l$loop_0: while (_iterator__ex2g4s.hasNext_bitz1p_k$()) {
         var from = _iterator__ex2g4s.next_20eer_k$();
@@ -9104,6 +9211,8 @@ if (typeof Math.clz32 === 'undefined') {
   };
   protoOf(ChessballRules).kingCatchPositions_g7aysv_k$ = function (state, side) {
     if (!state.phase_1.equals(GamePhase_PLAY_getInstance()))
+      return null;
+    if (state.currentRules_1 && !side.equals(this.sideByTurns_f19tf4_k$(state.turns_1)) && state.defensiveAttempts_1 >= 3)
       return null;
     var tmp$ret$1;
     $l$block: {
@@ -9216,6 +9325,9 @@ if (typeof Math.clz32 === 'undefined') {
   function Side(name, ordinal) {
     Enum.call(this, name, ordinal);
   }
+  protoOf(Side).get_opponent_ywvw0q_k$ = function () {
+    return this.equals(Side_WHITE_getInstance()) ? Side_BLACK_getInstance() : Side_WHITE_getInstance();
+  };
   var PieceKind_ROOK_instance;
   var PieceKind_KNIGHT_instance;
   var PieceKind_BISHOP_instance;
@@ -9777,6 +9889,12 @@ if (typeof Math.clz32 === 'undefined') {
       return false;
     return true;
   };
+  function PositionVisit(key, turn, ballActionBy, previous) {
+    this.key_1 = key;
+    this.turn_1 = turn;
+    this.ballActionBy_1 = ballActionBy;
+    this.previous_1 = previous;
+  }
   function Companion_12() {
   }
   protoOf(Companion_12).initial_w7zqdg_k$ = function () {
@@ -9786,34 +9904,46 @@ if (typeof Math.clz32 === 'undefined') {
   function Companion_getInstance_12() {
     return Companion_instance_12;
   }
-  function GameState(board, phase, turns, winner, records, message) {
+  function GameState(board, phase, turns, winner, records, message, currentRules, defensiveAttempts, positions, warning) {
     board = board === VOID ? Companion_instance_11.initial_w7zqdg_k$() : board;
     phase = phase === VOID ? GamePhase_LAYOUT_getInstance() : phase;
     turns = turns === VOID ? 0 : turns;
     winner = winner === VOID ? null : winner;
     records = records === VOID ? emptyList() : records;
     message = message === VOID ? '\u5E03\u5C40\u9636\u6BB5\uFF1A\u767D\u65B9\u5148\u6446\u4E00\u679A\u68CB\u3002' : message;
+    currentRules = currentRules === VOID ? true : currentRules;
+    defensiveAttempts = defensiveAttempts === VOID ? 0 : defensiveAttempts;
+    positions = positions === VOID ? null : positions;
+    warning = warning === VOID ? '' : warning;
     this.board_1 = board;
     this.phase_1 = phase;
     this.turns_1 = turns;
     this.winner_1 = winner;
     this.records_1 = records;
     this.message_1 = message;
+    this.currentRules_1 = currentRules;
+    this.defensiveAttempts_1 = defensiveAttempts;
+    this.positions_1 = positions;
+    this.warning_1 = warning;
   }
-  protoOf(GameState).copy_v46eib_k$ = function (board, phase, turns, winner, records, message) {
-    return new GameState(board, phase, turns, winner, records, message);
+  protoOf(GameState).copy_77uoun_k$ = function (board, phase, turns, winner, records, message, currentRules, defensiveAttempts, positions, warning) {
+    return new GameState(board, phase, turns, winner, records, message, currentRules, defensiveAttempts, positions, warning);
   };
-  protoOf(GameState).copy$default_kz7ifk_k$ = function (board, phase, turns, winner, records, message, $super) {
+  protoOf(GameState).copy$default_re1yhg_k$ = function (board, phase, turns, winner, records, message, currentRules, defensiveAttempts, positions, warning, $super) {
     board = board === VOID ? this.board_1 : board;
     phase = phase === VOID ? this.phase_1 : phase;
     turns = turns === VOID ? this.turns_1 : turns;
     winner = winner === VOID ? this.winner_1 : winner;
     records = records === VOID ? this.records_1 : records;
     message = message === VOID ? this.message_1 : message;
-    return $super === VOID ? this.copy_v46eib_k$(board, phase, turns, winner, records, message) : $super.copy_v46eib_k$.call(this, board, phase, turns, winner, records, message);
+    currentRules = currentRules === VOID ? this.currentRules_1 : currentRules;
+    defensiveAttempts = defensiveAttempts === VOID ? this.defensiveAttempts_1 : defensiveAttempts;
+    positions = positions === VOID ? this.positions_1 : positions;
+    warning = warning === VOID ? this.warning_1 : warning;
+    return $super === VOID ? this.copy_77uoun_k$(board, phase, turns, winner, records, message, currentRules, defensiveAttempts, positions, warning) : $super.copy_77uoun_k$.call(this, board, phase, turns, winner, records, message, currentRules, defensiveAttempts, positions, warning);
   };
   protoOf(GameState).toString = function () {
-    return 'GameState(board=' + toString_1(this.board_1) + ', phase=' + this.phase_1.toString() + ', turns=' + this.turns_1 + ', winner=' + toString_0(this.winner_1) + ', records=' + toString_1(this.records_1) + ', message=' + this.message_1 + ')';
+    return 'GameState(board=' + toString_1(this.board_1) + ', phase=' + this.phase_1.toString() + ', turns=' + this.turns_1 + ', winner=' + toString_0(this.winner_1) + ', records=' + toString_1(this.records_1) + ', message=' + this.message_1 + ', currentRules=' + this.currentRules_1 + ', defensiveAttempts=' + this.defensiveAttempts_1 + ', positions=' + toString_0(this.positions_1) + ', warning=' + this.warning_1 + ')';
   };
   protoOf(GameState).hashCode = function () {
     var result = hashCode(this.board_1);
@@ -9822,6 +9952,10 @@ if (typeof Math.clz32 === 'undefined') {
     result = imul(result, 31) + (this.winner_1 == null ? 0 : this.winner_1.hashCode()) | 0;
     result = imul(result, 31) + hashCode(this.records_1) | 0;
     result = imul(result, 31) + getStringHashCode(this.message_1) | 0;
+    result = imul(result, 31) + getBooleanHashCode(this.currentRules_1) | 0;
+    result = imul(result, 31) + this.defensiveAttempts_1 | 0;
+    result = imul(result, 31) + (this.positions_1 == null ? 0 : hashCode(this.positions_1)) | 0;
+    result = imul(result, 31) + getStringHashCode(this.warning_1) | 0;
     return result;
   };
   protoOf(GameState).equals = function (other) {
@@ -9841,6 +9975,14 @@ if (typeof Math.clz32 === 'undefined') {
     if (!equals(this.records_1, tmp0_other_with_cast.records_1))
       return false;
     if (!(this.message_1 === tmp0_other_with_cast.message_1))
+      return false;
+    if (!(this.currentRules_1 === tmp0_other_with_cast.currentRules_1))
+      return false;
+    if (!(this.defensiveAttempts_1 === tmp0_other_with_cast.defensiveAttempts_1))
+      return false;
+    if (!equals(this.positions_1, tmp0_other_with_cast.positions_1))
+      return false;
+    if (!(this.warning_1 === tmp0_other_with_cast.warning_1))
       return false;
     return true;
   };
@@ -9993,6 +10135,28 @@ if (typeof Math.clz32 === 'undefined') {
   protoOf(FootballMatch).get_message_h23axq_k$ = function () {
     return this.state_1.message_1;
   };
+  protoOf(FootballMatch).get_warning_jv0q7n_k$ = function () {
+    return this.state_1.warning_1;
+  };
+  protoOf(FootballMatch).get_movementSide_a9rifl_k$ = function () {
+    return ChessballRules_instance.sideByTurns_f19tf4_k$(this.state_1.turns_1).name_1;
+  };
+  protoOf(FootballMatch).get_defensiveRemaining_o62bws_k$ = function () {
+    return 3 - this.state_1.defensiveAttempts_1 | 0;
+  };
+  protoOf(FootballMatch).get_currentRules_smzjuv_k$ = function () {
+    return this.state_1.currentRules_1;
+  };
+  protoOf(FootballMatch).useLegacyRules = function () {
+    // Inline function 'kotlin.require' call
+    // Inline function 'kotlin.contracts.contract' call
+    if (!this.state_1.phase_1.equals(GamePhase_LAYOUT_getInstance())) {
+      // Inline function 'FootballMatch.useLegacyRules.<anonymous>' call
+      var message = '\u4EC5\u53EF\u5728\u5E03\u5C40\u9636\u6BB5\u9009\u62E9\u65E7\u89C4\u5219';
+      throw IllegalArgumentException_init_$Create$_0(toString_1(message));
+    }
+    this.state_1 = this.state_1.copy$default_re1yhg_k$(VOID, VOID, VOID, VOID, VOID, VOID, false);
+  };
   protoOf(FootballMatch).get_turns_izap9p_k$ = function () {
     return this.state_1.turns_1;
   };
@@ -10051,7 +10215,7 @@ if (typeof Math.clz32 === 'undefined') {
       var tmp1_elvis_lhs = result.error_1;
       return tmp1_elvis_lhs == null ? '\u975E\u6CD5\u7740\u6CD5' : tmp1_elvis_lhs;
     }
-    this.state_1 = result.state_1.copy$default_kz7ifk_k$(VOID, VOID, VOID, VOID, emptyList());
+    this.state_1 = result.state_1.copy$default_re1yhg_k$(VOID, VOID, VOID, VOID, emptyList());
     return '';
   };
   protoOf(FootballMatch).copyPosition = function () {
@@ -10251,6 +10415,10 @@ if (typeof Math.clz32 === 'undefined') {
   defineProp(protoOf(FootballMatch), 'phase', protoOf(FootballMatch).get_phase_iwuvki_k$);
   defineProp(protoOf(FootballMatch), 'winner', protoOf(FootballMatch).get_winner_lds3ew_k$);
   defineProp(protoOf(FootballMatch), 'message', protoOf(FootballMatch).get_message_h23axq_k$);
+  defineProp(protoOf(FootballMatch), 'warning', protoOf(FootballMatch).get_warning_jv0q7n_k$);
+  defineProp(protoOf(FootballMatch), 'movementSide', protoOf(FootballMatch).get_movementSide_a9rifl_k$);
+  defineProp(protoOf(FootballMatch), 'defensiveRemaining', protoOf(FootballMatch).get_defensiveRemaining_o62bws_k$);
+  defineProp(protoOf(FootballMatch), 'currentRules', protoOf(FootballMatch).get_currentRules_smzjuv_k$);
   defineProp(protoOf(FootballMatch), 'turns', protoOf(FootballMatch).get_turns_izap9p_k$);
   defineProp(protoOf(FootballMatch), 'actor', protoOf(FootballMatch).get_actor_ioj5qk_k$);
   //endregion

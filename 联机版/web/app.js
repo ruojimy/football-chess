@@ -11,9 +11,19 @@ let clock=null,clockTimer=null,resignRound=null;
 const otherSide=side=>side==='WHITE'?'BLACK':'WHITE';
 const seatLabel=side=>side==='WHITE'?'执白 · 先手':'执黑 · 后手';
 let ai=null, aiSides=[],botIndex=0,thinking=false,localGame=false,trainer=null,trainingId=0;
+let aiReactionUntil=0,aiTimer=null,lastWheel=0;
 const seatKey='football-seat:'+net.endpoint();
 let soloRecord=null,replayMeta=null,replayCheckpoints=[];
 const board=$('board'), cells=[];
+board.addEventListener('wheel',event=>{
+  if(!g||g.phase!=='PLAY'||closed||replay||busy||!event.deltaY||event.ctrlKey)return;
+  const available=seat?[seat.side]:[otherSide(g.actor),g.actor].filter(s=>!aiSides.includes(s));
+  const enabled=available.filter(s=>!$(s==='WHITE'?'catchWhite':'catchBlack').disabled);
+  const side=enabled.find(s=>g.catchSource(s))||enabled[0];
+  if(!side)return;
+  event.preventDefault();const now=performance.now(),elapsed=now-lastWheel;lastWheel=now;
+  if(elapsed>180)submit(side,'C '+side);
+},{passive:false});
 for(let i=0;i<154;i++){
   const el=document.createElement('button');el.className='cell';
   el.onclick=e=>tap(i,e.detail&&e.pointerType!=='touch'?'left':'');
@@ -75,7 +85,8 @@ function draw(){
   const squares=g.cells();squares.forEach((s,i)=>{
     const el=cells[i], row=Math.floor(i/14),col=i%14;
     const terrain=row>=9?'staging':col===0||col===13?(row>=3&&row<=5?'goal':'off'):(row+col)%2?'light':'dark';
-    el.className='cell '+terrain+(selected===i?' selected':'')+(targets.has(i)?' '+hint:'');
+    const placement=g.currentRules&&g.phase==='BALL_PLACEMENT'&&!replay&&(!seat||seat.side==='BLACK')&&col>=5&&col<=8&&['light','dark'].includes(s);
+    el.className='cell '+terrain+(selected===i?' selected':'')+(targets.has(i)?' '+hint:'')+(placement?' placement-hint':'');
     if(targets.has(i))el.setAttribute('aria-description',kicking?'可传或踢到此格':'可走到此格');
     else el.removeAttribute('aria-description');
     if(el.dataset.value===s)return;
@@ -97,13 +108,17 @@ function draw(){
   }
   drawRoomTools();
   displayClock();
-  $('turn').textContent=replay?'第 '+log.length+' / '+replay.length+' 步':('已记录 '+log.length+' 步'+(g.winner?' · '+sideName(g.winner)+'方胜':g.actor?' · '+sideName(g.actor)+'方行动':''));
+  const movement=g.phase==='PLAY'?sideName(g.movementSide)+'方移动回合 · 剩 '+(2-g.turns%2)+' 步'+(g.actor!==g.movementSide?' · '+sideName(g.actor)+'方持球，仅可传踢':''):'';
+  $('turn').textContent=(replay?'第 '+log.length+' / '+replay.length+' 步':'已记录 '+log.length+' 步')+(movement&&!closed?' · '+movement:'');
+  $('ruleWarning').hidden=!g.warning;$('ruleWarning').textContent=g.warning;
   $('move').setAttribute('aria-pressed',mode==='M');$('kick').setAttribute('aria-pressed',mode==='K');
   $('undo').hidden=!localGame||!!replay||!!closed;
   for(const [id,s] of [['catchWhite','WHITE'],['catchBlack','BLACK']]){
     const source=g.catchSource(s);
     const needsUpdate=source==='own'&&seat&&!roomState?.friendlyCatch;
-    $(id).disabled=!!replay||busy||!!closed||!source||needsUpdate||(seat?seat.side!==s:aiSides.includes(s));
+    const defending=g.currentRules&&g.phase==='PLAY'&&s!==g.movementSide;
+    $(id).textContent=sideName(s)+'王抢球'+(defending?'（余 '+g.defensiveRemaining+' 次）':'');
+    $(id).disabled=!!replay||busy||!!closed||g.phase!=='PLAY'||(g.currentRules?defending&&g.defensiveRemaining===0:!source)||needsUpdate||(seat?seat.side!==s:aiSides.includes(s));
     $(id).title=needsUpdate?'双方客户端及房主服务更新后可抢己方持球':'王可抢相邻八格内的己方持球、对方持球或地面球';
   }
   $('playTools').hidden=!!replay;$('replayTools').hidden=!replay;$('save').hidden=!log.length&&!closed;
@@ -113,11 +128,28 @@ function draw(){
     $('last').disabled=$('redo').disabled=log.length===replay.length;
     $('scrub').max=replay.length;$('scrub').value=log.length;
     const detail=log.length?describeAction(log[log.length-1]):'初始局面';
-    $('gameStatus').textContent=detail+(log.length===replay.length&&replayMeta.result?' · '+replayMeta.result:'');
+    const result=log.length===replay.length&&(replayMeta.result||(g.phase==='FINISHED'&&g.message));
+    $('gameStatus').textContent=(log.length&&log[log.length-1][1].startsWith('C ')?g.message:detail)+(result?' · '+result:'');
   }
 }
 let replay=null;
 function drawRoomTools(){
+  const scoreState=seat?roomState:replay?replayMeta:null;
+  $('scoreboard').hidden=!scoreState?.score;
+  if(!$('scoreboard').hidden){
+    const {hostWins,guestWins,draws}=scoreState.score;
+    const hostSide=scoreState.host?scoreState.side:otherSide(scoreState.side);
+    const rows=[true,false].map(host=>{
+      const wins=host?hostWins:guestWins,losses=host?guestWins:hostWins;
+      const player=(host?'房主':'客方')+(host===scoreState.host?'（你）':'')+' · '+sideName(host?hostSide:otherSide(hostSide))+'方';
+      const row=document.createElement('tr');
+      for(const value of [player,wins,losses,draws,wins+draws/2]){
+        const cell=document.createElement('td');cell.textContent=value;row.append(cell);
+      }
+      return row;
+    });
+    $('scoreRows').replaceChildren(...rows);
+  }
   const available=!!seat&&!!roomState&&!roomState.left;
   const controls=$('roomTools');controls.hidden=!available;
   if(!available)return;
@@ -149,9 +181,9 @@ function merge(s){
   if(!s||s.revision<revision)return;
   const previousCount=log.length,previousRound=roomState?.round,previousResult=closed;
   if(s.previous)autoSaveOnline(s.previous,s.previous.actions);
-  if(s.round&&roomState?.round!==s.round){
+  if(!roomState||s.round&&roomState.round!==s.round){
     if(s.from!==0)throw Error('缺少新局开局');
-    g=new football.FootballMatch();log=[];selected=-1;mode='M';rightClickMode=false;resignRound=null;$('endOptions').open=false;
+    g=new football.FootballMatch();if((s.rulesVersion||1)<2)g.useLegacyRules();log=[];selected=-1;mode='M';rightClickMode=false;resignRound=null;$('endOptions').open=false;
   }
   if(s.from>log.length)throw Error('同步缺少着法');
   s.actions.slice(log.length-s.from).forEach(([side,line])=>record(side,line));
@@ -188,7 +220,7 @@ async function openSeat(id,side){
     const opKey='football-attempt:'+net.endpoint()+':'+(id||'create');
     const key=sessionStorage.getItem(opKey)||token();sessionStorage.setItem(opKey,key);
     const seconds=id?undefined:timeChoice('roomTime');
-    const r=await net.api('/api/rooms'+(id?'/'+id+'/join':''),{method:'POST',key,body:{protocol:2,friendlyCatch:true,side,seconds}});
+    const r=await net.api('/api/rooms'+(id?'/'+id+'/join':''),{method:'POST',key,body:{protocol:2,rulesVersion:2,friendlyCatch:true,side,seconds}});
     if(!id&&(seconds||side!=='WHITE')&&r.protocol!==2){
       await net.api('/api/rooms/'+r.id+'/leave',{method:'POST',key,body:{}});
       sessionStorage.removeItem(opKey);throw Error('当前大厅仅支持不限时、房主先手，请更新房主程序');
@@ -198,7 +230,7 @@ async function openSeat(id,side){
 }
 async function rooms(){
   const box=$('rooms');try{
-    const list=await net.api('/api/rooms?protocol=2');if(tab!=='lobby')return;box.replaceChildren();
+    const list=await net.api('/api/rooms?protocol=2&rulesVersion=2');if(tab!=='lobby')return;box.replaceChildren();
     if(!list.length)box.textContent='暂无等待中的房间';
     for(const r of list){
       const row=document.createElement('div'),btn=document.createElement('button');
@@ -219,7 +251,8 @@ async function submit(side,line){
   }
 }
 function tap(i,button){
-  if(!g||replay||busy||closed||g.winner||seat&&(!joined||g.actor!==seat.side)||!seat&&aiSides.includes(g.actor))return;
+  if(!g||replay||busy||closed||g.phase==='FINISHED'||seat&&(!joined||g.actor!==seat.side)||!seat&&aiSides.includes(g.actor))return;
+  if(g.phase==='PLAY'&&(i>=126||g.cells()[i]==='off_board')){selected=-1;draw();return;}
   if(button==='right'){
     if(g.phase!=='PLAY')return;
     if(mode!=='K'){mode='K';selected=-1;draw();}
@@ -248,28 +281,36 @@ async function getChampion(){
 }
 let aiConfig;
 function initWorker(){
-  ai?.terminate();thinking=false;botIndex=0;
+  clearTimeout(aiTimer);ai?.terminate();thinking=false;botIndex=0;
   if(!aiSides.length)return;
   const worker=new Worker('game-worker.js');ai=worker;
   worker.onerror=e=>{if(ai===worker){thinking=false;say('AI 计算失败 · '+e.message);}};
   worker.onmessage=({data})=>{
-    if(ai!==worker)return;thinking=false;
-    if(data.error||!data.line)return say(data.error||'AI 找不到可行着法');
-    submit(data.side,data.line);
+    const finish=()=>{
+      if(ai!==worker)return;thinking=false;
+      if(data.at!==log.length){initWorker();queueAi();return;}
+      if(data.error||!data.line)return say(data.error||'AI 找不到可行着法');
+      submit(data.side,data.line);
+    };
+    if(ai!==worker)return;
+    const wait=aiReactionUntil-performance.now();
+    if(wait>0)aiTimer=setTimeout(finish,wait);else finish();
   };worker.postMessage({op:'init',...aiConfig});
 }
 function queueAi(){
-  if(!ai||thinking||closed||g.winner||seat||replay)return;
+  if(!ai||thinking||closed||g.phase==='FINISHED'||seat||replay)return;
   let side=g.actor;
-  if(!aiSides.includes(side)){
-    side=aiSides.find(s=>g.catchSource(s));if(!side)return;
-  }
-  thinking=true;const delta=log.slice(botIndex);botIndex=log.length;ai.postMessage({op:'choose',side,delta});
+  const defender=otherSide(side);
+  if(aiSides.includes(defender)&&g.catchSource(defender))side=defender;
+  if(!aiSides.includes(side))return;
+  const human=otherSide(side);
+  aiReactionUntil=aiSides.length===1&&g.catchSource(human)?performance.now()+1000:0;
+  thinking=true;const delta=log.slice(botIndex);botIndex=log.length;ai.postMessage({op:'choose',side,delta,at:botIndex});
 }
 async function solo(){
   if(tab!=='solo')return;const seconds=timeChoice('soloTime');installGame();seat=null;localGame=true;
   if(seconds){clock=new FootballClock(seconds);clock.run(g.actor,performance.now());}
-  soloRecord={id:'solo:'+token(),title:$('players').selectedOptions[0].textContent};
+  soloRecord={id:'solo:'+token(),rulesVersion:2,title:$('players').selectedOptions[0].textContent};
   const sides=$('players').value,id=epoch;aiSides=sides==='both'?['WHITE','BLACK']:sides==='local'?[]:[sides];draw();
   if(aiSides.length){const c=await getChampion();if(id!==epoch||closed)return;aiConfig={seed:randomSeed(),weights:c.weights,fast:$('fast').checked};say('AI 冠军第 '+c.generation+' 代');initWorker();queueAi();}
 }
@@ -278,14 +319,14 @@ function storeOnline(state,actions){
   const round=state.round||1,side=state.side||seat.side;
   const id='online:'+net.endpoint()+':'+seat.id+':'+round;
   const title='联机 · 房间 '+seat.id+' · 第 '+round+' 局 · 执'+sideName(side);
-  return footballReplays.save({id,title,updated:state.updated||Date.now(),result:state.closed||'',revision:state.revision},actions.slice());
+  return footballReplays.save({id,title,host:state.host,side,score:state.score,rulesVersion:state.rulesVersion||1,updated:state.updated||Date.now(),result:state.closed||'',revision:state.revision},actions.slice());
 }
 function autoSaveOnline(state,actions){
   storeOnline(state,actions).catch(()=>say('联机棋谱未能写入本机，请腾出空间后点「保存棋谱」重试。'));
 }
 async function saveCurrent(){
   if(seat&&roomState)await storeOnline(roomState,log);
-  else if(soloRecord)await footballReplays.save({...soloRecord,updated:Date.now(),result:closed||(g.winner?g.message:'')},log.slice());
+  else if(soloRecord)await footballReplays.save({...soloRecord,updated:Date.now(),result:closed||(g.phase==='FINISHED'?g.message:'')},log.slice());
   else return;
   say('已保存到「本地对弈 → 我的棋谱」');
 }
@@ -321,7 +362,8 @@ function seekReplay(step){
 async function replayOpen(){
   const key=$('archiveList').value;if(!key)return;
   const entry=await footballReplays.load(key);if(tab!=='solo'||key!==$('archiveList').value)return;
-  const engine=new football.FootballMatch(),checkpoints=[engine.copyPosition()];
+  const engine=new football.FootballMatch();if((entry.rulesVersion||1)<2)engine.useLegacyRules();
+  const checkpoints=[engine.copyPosition()];
   for(const [i,action] of entry.actions.entries()){
     if(!Array.isArray(action)||action.length!==2||engine.apply(...action))throw Error('第 '+(i+1)+' 步棋谱数据无效');
     if((i+1)%32===0)checkpoints.push(engine.copyPosition());

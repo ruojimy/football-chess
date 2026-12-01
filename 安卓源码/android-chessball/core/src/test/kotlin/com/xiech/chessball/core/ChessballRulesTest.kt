@@ -43,11 +43,13 @@ class ChessballRulesTest {
                     assertEquals(Piece(side, PieceKind.KING, hasBall = true), result.state.board[king].piece)
                     assertFalse(result.state.board[source].looseBall)
                     assertEquals(owner?.let { Piece(it, PieceKind.ROOK) }, result.state.board[source].piece)
-                    assertFalse(ChessballRules.apply(result.state, GameAction.Catch(side)).accepted)
+                    val miss = ChessballRules.apply(result.state, GameAction.Catch(side))
+                    assertEquals(side != ChessballRules.sideByTurns(state.turns), miss.accepted)
+                    assertEquals(result.state.board, miss.state.board)
                 }
             }
             val far = GameState(board = base.withLooseBall(Position(4, 6)), phase = GamePhase.PLAY)
-            assertFalse(ChessballRules.apply(far, GameAction.Catch(side)).accepted)
+            assertEquals(side != ChessballRules.sideByTurns(far.turns), ChessballRules.apply(far, GameAction.Catch(side)).accepted)
         }
     }
 

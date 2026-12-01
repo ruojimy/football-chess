@@ -40,6 +40,14 @@ class FootballMatch {
     val phase: String get() = state.phase.name
     val winner: String get() = state.winner?.name ?: ""
     val message: String get() = state.message
+    val warning: String get() = state.warning
+    val movementSide: String get() = ChessballRules.sideByTurns(state.turns).name
+    val defensiveRemaining: Int get() = ChessballRules.DEFENSIVE_ATTEMPTS - state.defensiveAttempts
+    val currentRules: Boolean get() = state.currentRules
+    fun useLegacyRules() {
+        require(state.phase == GamePhase.LAYOUT) { "仅可在布局阶段选择旧规则" }
+        state = state.copy(currentRules = false)
+    }
     val turns: Int get() = state.turns
     val actor: String get() = when (state.phase) {
         GamePhase.LAYOUT -> ChessballRules.layoutSide(state.board).name

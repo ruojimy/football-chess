@@ -467,7 +467,7 @@ private fun actingAiSide(state: GameState, aiSides: Set<Side>): Side? =
         GamePhase.PLAY -> {
             val active = ChessballRules.activeSide(state)
             active.takeIf { it in aiSides }
-                ?: aiSides.firstOrNull { ChessballRules.apply(state, GameAction.Catch(it)).accepted }
+                ?: aiSides.firstOrNull { ChessballRules.kingCatchPositions(state, it) != null }
         }
         GamePhase.FINISHED -> null
     }

@@ -14,3 +14,11 @@
 .library{border-top:1px solid #d4ddd2;padding-top:14px}.library h3{margin:0 0 8px;font-size:17px}
 #archiveList{max-width:100%;min-width:0}.library p:empty{display:none}
 #replayTools input{display:block;width:min(100%,710px);margin:12px auto;accent-color:#196948}
+#scoreboard{padding:10px 14px;border-radius:8px}
+#scoreboard h3{font-size:16px;margin:0}
+#scoreboard table{border-collapse:collapse;width:100%;margin-top:6px;font-variant-numeric:tabular-nums}
+#scoreboard th,#scoreboard td{text-align:right;padding:3px 6px}
+#scoreboard th:first-child,#scoreboard td:first-child{text-align:left}
+#scoreboard thead{color:#465d55}
+#ruleWarning{border-left:3px solid #af5700;background:#fff3db;color:#733700;padding:8px 12px}
+.placement-hint::after{content:"";position:absolute;width:23%;aspect-ratio:1;border-radius:50%;border:2px solid #1d614a;background:#e7f7d9;pointer-events:none}

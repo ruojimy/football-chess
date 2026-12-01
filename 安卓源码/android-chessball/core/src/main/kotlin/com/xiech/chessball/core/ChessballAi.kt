@@ -133,10 +133,11 @@ private class CppSoftwareAiPort(
         val source = ChessballRules.kingCatchPositions(state, realSide)?.second
         if (source != null) {
             val catch = GameAction.Catch(realSide)
-            val after = normalizedBoardForMemory(ChessballRules.apply(state, catch).state.board)
+            val caught = ChessballRules.apply(state, catch).state
+            val after = normalizedBoardForMemory(caught.board)
             val teammate = state.board[source].piece?.side == realSide
             // Let a teammate shoot, and avoid taking back the king's own previous pass.
-            if (!teammate || (!hasDirectGoalKick(board, true, aiTurns) && repeatedPositionPenalty(after, aiTurns) == 0)) {
+            if (caught.winner != realSide.opponent && (!teammate || (!hasDirectGoalKick(board, true, aiTurns) && repeatedPositionPenalty(after, aiTurns) == 0))) {
                 rememberPosition(board, aiTurns)
                 rememberPosition(after, aiTurns)
                 return catch
@@ -146,7 +147,8 @@ private class CppSoftwareAiPort(
         rememberPosition(board, aiTurns)
         val selected = chooseBlackSearchAction(board, aiTurns) ?: return fallbackLegal(state)
         val action = if (useMirror) selected.mirrorBack().toAction() else selected.toAction()
-        return if (ChessballRules.apply(state, action).accepted) {
+        val result = ChessballRules.apply(state, action)
+        return if (result.accepted && result.state.winner != realSide.opponent) {
             rememberExecutedKick(toMatrix(state.board), if (useMirror) selected.mirrorBack() else selected)
             val after = board.copyOfMatrix()
             applySearchMove(after, selected)
@@ -183,8 +185,8 @@ private class CppSoftwareAiPort(
     private fun fallbackLegal(state: GameState): GameAction? =
         chooseNearBest(ChessballRules.legalActionsForSide(state, realSide).map { action ->
             val result = ChessballRules.apply(state, action)
-            action to if (!result.accepted) {
-                Int.MIN_VALUE
+            action to if (result.state.phase == GamePhase.FINISHED) {
+                when (result.state.winner) { realSide -> 10_000_000; null -> 0; else -> -10_000_000 }
             } else {
                 val resultBoard = normalizedBoardForMemory(result.state.board)
                 evaluatePosition(toMatrix(result.state.board), realSide == Side.BLACK, result.state.turns) -

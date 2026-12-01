@@ -40,7 +40,7 @@ async function main(){
     atomic(reportFile,{...r,id});console.log(model.passes(r.white,r.black)?'复赛达标，可手动发布':'复赛未达标');return;
   }
   const r=JSON.parse(fs.readFileSync(reportFile));
-  if(r.id!==id||r.generation!==c.generation||r.seed===c.seed||JSON.stringify(r.weights)!==JSON.stringify(c.weights)||!model.passes(r.white,r.black))throw Error('需要当前冠军下达标的独立复赛');
+  if(r.rulesVersion!==2||r.id!==id||r.generation!==c.generation||r.seed===c.seed||JSON.stringify(r.weights)!==JSON.stringify(c.weights)||!model.passes(r.white,r.black))throw Error('需要当前规则与冠军下达标的独立复赛');
   console.log(await call('/api/owner/publish',{parent:c.generation,weights:c.weights,white:r.white,black:r.black}));
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;});
