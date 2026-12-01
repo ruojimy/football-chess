@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#173e35"><title>足球棋 · 联机大厅</title>
+<link rel="stylesheet" href="style.css"><script defer src="football.js"></script><script defer src="model.js"></script><script defer src="arena.js"></script><script defer src="client.js"></script><script defer src="app.js"></script></head>
+<body><header><div class="mast"><span class="mark" aria-hidden="true">⚽</span><h1>足球棋</h1></div><span id="connection">公共大厅</span></header>
+<main><div class="tabs"><button id="onlineTab">联机大厅</button><button id="soloTab">本地对弈</button><button id="arenaTab">AI 擂台</button></div>
+<section id="lobby"><h2>公共房间</h2><div class="tools"><button class="primary" id="create">创建房间 · 执白</button><button id="refresh">刷新</button></div><div id="rooms"></div>
+<details><summary>IPv4 / IPv6 直连</summary><p>房主在 Windows 端或用房主程序开大厅。对手填写房主地址，默认端口 5187。</p><div class="tools"><input id="address" aria-label="房主地址" placeholder="192.168.1.8 或 [IPv6]:5187"><button id="direct">直连</button><button id="host" hidden>本机开大厅</button><button id="public">返回公共大厅</button></div><p id="hosts"></p></details>
+<p id="downloads" hidden><a href="download/FootballChess-Windows-x64.exe">下载 Windows 版</a> · <a href="download/FootballChess-Android.apk">下载 Android 版</a></p></section>
+<section id="solo" hidden><h2>本地对弈</h2><div class="tools"><select id="players" aria-label="对弈方式"><option value="BLACK">人先手 · AI 执黑</option><option value="WHITE">AI 先手 · 人执黑</option><option value="local">同屏双人</option><option value="both">双 AI</option></select><label><input id="fast" type="checkbox"> AI 加速</label><button class="primary" id="start">开始对弈</button></div></section>
+<section id="game" hidden><div class="title"><h2 id="tableTitle">棋局</h2><button id="exit">退出棋局</button></div><p id="gameStatus" role="status"></p><div id="board" aria-label="足球棋棋盘"></div>
+<div class="tools"><button id="move">走子</button><button id="kick">传 / 踢</button><button id="catchWhite">白王抢球</button><button id="catchBlack">黑王抢球</button><button id="undo">撤销</button></div><p id="turn"></p></section>
+<section id="arena" hidden><h2>志愿 AI 擂台</h2><p>在本机变异 AI 参数，每轮 8 组相同开局交换黑白，共 16 局。胜得 1 分，和得半分。总得分达 10 分且两色均至少 4 分，才提交给作者复赛。</p><div class="tools"><button id="train" class="primary">开始贡献算力</button><button id="stop" disabled>停止训练</button></div><p id="progress" role="status">训练尚未开始</p></section>
+<p id="notice" role="status"></p></main></body></html>

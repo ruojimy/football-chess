@@ -1,0 +1,24 @@
+[Unit]
+Description=Football Chess public lobby
+After=network.target
+[Service]
+DynamicUser=yes
+StateDirectory=footballchess
+EnvironmentFile=/etc/footballchess.env
+Environment=FOOTBALL_HOST=127.0.0.1
+Environment=FOOTBALL_PORT=5187
+Environment=FOOTBALL_PROXY=1
+Environment=FOOTBALL_DATA=/var/lib/footballchess
+WorkingDirectory=/opt/footballchess/current
+ExecStart=/usr/bin/node --max-old-space-size=70 /opt/footballchess/current/server.cjs
+Restart=on-failure
+RestartSec=3
+MemoryMax=128M
+CPUQuota=20%
+TasksMax=32
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+[Install]
+WantedBy=multi-user.target
