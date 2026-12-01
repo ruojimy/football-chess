@@ -173,18 +173,22 @@ object ChessballRules {
         return accept(state, board, phase, state.turns, winner, action, piece.side, message)
     }
 
+    fun kingCatchPositions(state: GameState, side: Side): Pair<Position, Position>? {
+        if (state.phase != GamePhase.PLAY) return null
+        val king = state.board.positions().firstOrNull { pos ->
+            state.board[pos].piece == Piece(side, PieceKind.KING)
+        } ?: return null
+        val source = adjacentEight(king).firstOrNull { pos ->
+            val square = state.board[pos]
+            square.looseBall || square.piece?.hasBall == true
+        } ?: return null
+        return king to source
+    }
+
     private fun catch(state: GameState, action: GameAction.Catch): RuleResult {
         if (state.phase != GamePhase.PLAY) return reject(state, "现在不是对局阶段。")
-        val kingPos = state.board.positions().firstOrNull { pos ->
-            state.board[pos].piece == Piece(action.side, PieceKind.KING)
-        } ?: return reject(state, "没有可抢球的${sideName(action.side)}王。")
-
-        val adjacent = adjacentEight(kingPos)
-        val opponentHolder = adjacent.firstOrNull { pos ->
-            state.board[pos].piece?.let { it.hasBall && it.side != action.side } == true
-        }
-        val looseBall = adjacent.firstOrNull { state.board[it].looseBall }
-        val source = opponentHolder ?: looseBall ?: return reject(state, "王八格内没有可抢的球。")
+        val (kingPos, source) = kingCatchPositions(state, action.side)
+            ?: return reject(state, "王八格内没有可抢的球。")
 
         val cells = state.board.toMutableCells()
         val sourceSquare = state.board[source]

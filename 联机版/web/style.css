@@ -7,3 +7,10 @@
 .timeChoice{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}.customTime input{width:5.2em}
 #clockBar span{font-variant-numeric:tabular-nums;font-weight:600;border:1px solid #bac8bc;border-radius:6px;padding:5px 10px}
 #clockBar .running{background:#173e35;color:white}#endOptions{border:0;padding:0}#endOptions .tools{margin-top:6px}
+.move-hint::after,.kick-hint::after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);box-sizing:border-box;border-radius:50%;pointer-events:none}
+.move-hint::after{width:27%;aspect-ratio:1;background:#1857a0;box-shadow:0 0 0 1px white}
+.kick-hint::after,.move-hint[data-value="ball"]::after{width:77%;aspect-ratio:1;border:clamp(2px,.35vw,3px) solid #a34300;box-shadow:inset 0 0 0 1px #fff8e8,0 0 0 1px #fff8e8}
+.move-hint[data-value="ball"]::after{background:transparent;border-color:#1857a0}
+.library{border-top:1px solid #d4ddd2;padding-top:14px}.library h3{margin:0 0 8px;font-size:17px}
+#archiveList{max-width:100%;min-width:0}.library p:empty{display:none}
+#replayTools input{display:block;width:min(100%,710px);margin:12px auto;accent-color:#196948}

@@ -127,17 +127,22 @@ private class CppSoftwareAiPort(
     }
 
     private fun choosePlayAction(state: GameState): GameAction? {
-        val catch = GameAction.Catch(realSide)
-        val catchResult = ChessballRules.apply(state, catch)
-        if (catchResult.accepted) {
-            rememberPosition(normalizedBoardForMemory(state.board), normalizedTurnsForMemory(state.turns))
-            rememberPosition(normalizedBoardForMemory(catchResult.state.board), normalizedTurnsForMemory(catchResult.state.turns))
-            return catch
-        }
-
         val useMirror = realSide == Side.WHITE
-        val board = if (useMirror) mirrorToBlackMatrix(state.board) else toMatrix(state.board)
-        val aiTurns = if (useMirror) state.turns + 2 else state.turns
+        val board = normalizedBoardForMemory(state.board)
+        val aiTurns = normalizedTurnsForMemory(state.turns)
+        val source = ChessballRules.kingCatchPositions(state, realSide)?.second
+        if (source != null) {
+            val catch = GameAction.Catch(realSide)
+            val after = normalizedBoardForMemory(ChessballRules.apply(state, catch).state.board)
+            val teammate = state.board[source].piece?.side == realSide
+            // Let a teammate shoot, and avoid taking back the king's own previous pass.
+            if (!teammate || (!hasDirectGoalKick(board, true, aiTurns) && repeatedPositionPenalty(after, aiTurns) == 0)) {
+                rememberPosition(board, aiTurns)
+                rememberPosition(after, aiTurns)
+                return catch
+            }
+        }
+        if (ChessballRules.activeSide(state) != realSide) return null
         rememberPosition(board, aiTurns)
         val selected = chooseBlackSearchAction(board, aiTurns) ?: return fallbackLegal(state)
         val action = if (useMirror) selected.mirrorBack().toAction() else selected.toAction()
@@ -155,11 +160,12 @@ private class CppSoftwareAiPort(
     private fun chooseBlackSearchAction(board: Matrix, turns: Int): SearchMove? {
         val holder = findSideBallPiece(board, blackSide = true)
         if (holder != null) {
+            directGoalKick(board, true, turns)?.let { return it }
             val kick = findBestSearchKickForBlack(board, turns)
             val canCarry = sideHasMoveStepRemaining(true, turns)
             if (canCarry) {
                 val carry = findBestCarryMoveForBlack(board, turns)
-                if (carry != null && !hasDirectGoalKick(board, true, turns) && (kick == null || carry.score > kick.score - 8_000)) {
+                if (carry != null && (kick == null || carry.score > kick.score - 8_000)) {
                     return if (kick != null && abs(carry.score - kick.score) <= 8_000) {
                         chooseNearBest(listOf(carry to carry.score, kick to kick.score), window = 8_000) ?: carry
                     } else {
@@ -369,7 +375,7 @@ private class CppSoftwareAiPort(
                     if (er in 3..5) urgency += 40
                 }
                 val base = stripBall(value)
-                if ((base == B_KING || base == W_KING) && manhattan(er, ec, ball.row, ball.col) <= 1) urgency += 15_000
+                if ((base == B_KING || base == W_KING) && isAdjacentEight(er, ec, ball.row, ball.col)) urgency += 15_000
 
                 val makeWay = makeWayPlanScore(board, blackSide, candidate, turns, hasImmediateBallGain)
                 if (makeWay > 0) urgency += makeWay
@@ -446,7 +452,7 @@ private class CppSoftwareAiPort(
                         score -= abs(i - 4) * 14
                         if (j in 5..9) score += 60
                     }
-                    if (stripBall(value) == B_KING && manhattan(i, j, ball.row, ball.col) <= 1) score += if (ball.whiteHas || ball.loose) 900 else 120
+                    if (stripBall(value) == B_KING && isAdjacentEight(i, j, ball.row, ball.col)) score += if (ball.whiteHas || ball.loose) 900 else 120
                 }
                 isWhitePiece(value) || isWhiteBallPiece(value) -> {
                     score -= pieceValueForEval(value)
@@ -459,7 +465,7 @@ private class CppSoftwareAiPort(
                     } else {
                         score -= max(0, 8 - manhattan(i, j, ball.row, ball.col)) * 35
                     }
-                    if (stripBall(value) == W_KING && manhattan(i, j, ball.row, ball.col) <= 1) score -= if (ball.blackHas || ball.loose) 900 else 120
+                    if (stripBall(value) == W_KING && isAdjacentEight(i, j, ball.row, ball.col)) score -= if (ball.blackHas || ball.loose) 900 else 120
                 }
                 value == BALL -> score += (COLS - 1 - j) * 45 - abs(i - 4) * 25
             }
@@ -907,7 +913,7 @@ private class CppSoftwareAiPort(
                 }
                 if (foundPath) break
             }
-            if ((base == B_KING || base == W_KING) && manhattan(sr, sc, ballRow, ballCol) <= 1) count += 2
+            if ((base == B_KING || base == W_KING) && isAdjacentEight(sr, sc, ballRow, ballCol)) count += 2
         }
         return count
     }
@@ -948,7 +954,7 @@ private class CppSoftwareAiPort(
                 (!blackSide && !(isWhitePiece(value) || isWhiteBallPiece(value)))
             ) continue
             val base = stripBall(value)
-            if ((base == B_KING || base == W_KING) && manhattan(sr, sc, ball.row, ball.col) <= 1) return true
+            if ((base == B_KING || base == W_KING) && isAdjacentEight(sr, sc, ball.row, ball.col)) return true
             for (er in 0 until PLAY_ROWS) for (ec in 1 until COLS - 1) {
                 val move = SearchMove(MoveType.MOVE, sr, sc, er, ec, base, 0)
                 if (canSideMove(board, blackSide, value, sr, sc, er, ec, turns) && moveCollectsBall(board, move)) return true
@@ -957,7 +963,10 @@ private class CppSoftwareAiPort(
         return false
     }
 
-    private fun hasDirectGoalKick(board: Matrix, blackSide: Boolean, turns: Int): Boolean {
+    private fun hasDirectGoalKick(board: Matrix, blackSide: Boolean, turns: Int): Boolean =
+        directGoalKick(board, blackSide, turns) != null
+
+    private fun directGoalKick(board: Matrix, blackSide: Boolean, turns: Int): SearchMove? {
         for (i in 0 until PLAY_ROWS) for (j in 1 until COLS - 1) {
             val value = board[i][j]
             if ((blackSide && !isBlackBallPiece(value)) || (!blackSide && !isWhiteBallPiece(value))) continue
@@ -966,10 +975,10 @@ private class CppSoftwareAiPort(
                 val shot = SearchMove(MoveType.KICK, i, j, gr, goalCol, stripBall(value), 0)
                 if (canSideKick(board, blackSide, value, i, j, gr, goalCol, turns) &&
                     !rookLineGoalShotControlledByDefenderKing(board, blackSide, shot)
-                ) return true
+                ) return shot
             }
         }
-        return false
+        return null
     }
 
     private fun emergencyKick(board: Matrix, holder: FoundPiece, turns: Int): SearchMove? {
@@ -1135,7 +1144,7 @@ private class CppSoftwareAiPort(
 
     private fun kingCanStealAfterMove(move: SearchMove, ball: BallInfo): Boolean =
         move.type == MoveType.MOVE && (stripBall(move.piece) == B_KING || stripBall(move.piece) == W_KING) &&
-            manhattan(move.er, move.ec, ball.row, ball.col) <= 1
+            isAdjacentEight(move.er, move.ec, ball.row, ball.col)
 
     private fun turnsAfterSearchMove(turns: Int, move: SearchMove): Int =
         if (move.type == MoveType.MOVE) turns + 1 else turns

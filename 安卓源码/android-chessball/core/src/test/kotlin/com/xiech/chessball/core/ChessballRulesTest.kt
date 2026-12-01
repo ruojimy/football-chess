@@ -26,19 +26,29 @@ class ChessballRulesTest {
     }
 
     @Test
-    fun kingCatchesAdjacentOpponentHolder() {
-        val state = GameState(
-            board = emptyBoard()
-                .put(Position(4, 4), Piece(Side.WHITE, PieceKind.KING))
-                .put(Position(5, 5), Piece(Side.BLACK, PieceKind.ROOK, hasBall = true)),
-            phase = GamePhase.PLAY,
-        )
-
-        val result = ChessballRules.apply(state, GameAction.Catch(Side.WHITE))
-
-        assertTrue(result.accepted)
-        assertEquals(Piece(Side.WHITE, PieceKind.KING, hasBall = true), result.state.board[Position(4, 4)].piece)
-        assertEquals(Piece(Side.BLACK, PieceKind.ROOK), result.state.board[Position(5, 5)].piece)
+    fun eitherKingCanTakeAnyBallInAllEightAdjacentSquares() {
+        val king = Position(4, 4)
+        for (side in Side.entries) {
+            val base = emptyBoard().put(king, Piece(side, PieceKind.KING))
+            for (row in 3..5) for (col in 3..5) {
+                val source = Position(row, col)
+                if (source == king) continue
+                for (owner in listOf(null, Side.WHITE, Side.BLACK)) {
+                    val board = if (owner == null) base.withLooseBall(source)
+                        else base.put(source, Piece(owner, PieceKind.ROOK, hasBall = true))
+                    val state = GameState(board = board, phase = GamePhase.PLAY, turns = 3)
+                    val result = ChessballRules.apply(state, GameAction.Catch(side))
+                    assertTrue(result.accepted)
+                    assertEquals(state.turns, result.state.turns)
+                    assertEquals(Piece(side, PieceKind.KING, hasBall = true), result.state.board[king].piece)
+                    assertFalse(result.state.board[source].looseBall)
+                    assertEquals(owner?.let { Piece(it, PieceKind.ROOK) }, result.state.board[source].piece)
+                    assertFalse(ChessballRules.apply(result.state, GameAction.Catch(side)).accepted)
+                }
+            }
+            val far = GameState(board = base.withLooseBall(Position(4, 6)), phase = GamePhase.PLAY)
+            assertFalse(ChessballRules.apply(far, GameAction.Catch(side)).accepted)
+        }
     }
 
     @Test
@@ -124,7 +134,9 @@ class ChessballRulesTest {
     @Test
     fun strategicAiShootsDirectGoalWhenAvailable() {
         val state = GameState(
-            board = emptyBoard().put(Position(4, 3), Piece(Side.BLACK, PieceKind.ROOK, hasBall = true)),
+            board = emptyBoard()
+                .put(Position(4, 3), Piece(Side.BLACK, PieceKind.ROOK, hasBall = true))
+                .put(Position(5, 3), Piece(Side.BLACK, PieceKind.KING)),
             phase = GamePhase.PLAY,
             turns = 2,
         )

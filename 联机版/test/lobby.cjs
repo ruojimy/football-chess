@@ -63,6 +63,8 @@ const {FootballMatch}=require('../web/football.js'),arena=require('../web/arena.
     const accepted=await command(host,'accept',5);
     assert.equal(accepted.round,2);assert.equal(accepted.side,'WHITE');assert.deepEqual(accepted.actions,[]);
     const fresh=await watch;assert.equal(fresh.side,'BLACK');assert.equal(fresh.from,0);assert.equal(fresh.round,2);
+    assert.deepEqual(fresh.previous.actions,[['WHITE',first]]);assert.equal(fresh.previous.side,'WHITE');
+    assert.equal(accepted.previous.side,'BLACK');assert.equal(accepted.previous.closed,'双方同意重开');
     await command(host,'accept',5,undefined,1,409);
     await call(table+'/play',host,{round:1,at:0,line:first},409);
     await call(table+'/play',guest,{round:2,at:0,line:first},400);
@@ -71,7 +73,10 @@ const {FootballMatch}=require('../web/football.js'),arena=require('../web/arena.
     assert.equal(recovered.side,'BLACK');assert.equal(recovered.from,0);assert.equal(recovered.actions.length,1);
     await command(host,'offer',6,false,2);
     assert.equal((await command(guest,'accept',7,undefined,2)).side,'BLACK');
-    await call(table+'/leave',host,{});await command(guest,'offer',8,true,3,409);
+    await call(table+'/play',host,{round:3,at:0,line:first});
+    const final=await call(table+'/leave',host,{round:3});
+    assert.deepEqual(final.actions,[['WHITE',first]]);assert.ok(final.closed);
+    await command(guest,'offer',8,true,3,409);
     const randomKey='f'.repeat(48),random=await call('/api/rooms',randomKey,{side:'RANDOM',protocol:2},201);
     assert.ok(['WHITE','BLACK'].includes(random.side));
     assert.equal((await call('/api/rooms',randomKey,{side:'RANDOM',protocol:2},201)).side,random.side);
@@ -102,12 +107,12 @@ const {FootballMatch}=require('../web/football.js'),arena=require('../web/arena.
     await call(timed+'/resign',timedWhite,{round:1},409);
     assert.equal((await call(timed+'/resign',timedWhite,{round:3})).closed,'黑方认输，白方胜');
     await call(timed+'/leave',timedWhite,{});
-    const whiteCells=[[4,4],[0,1],[1,1],[2,1],[3,1],[5,1],[6,1],[7,1]];
-    const blackCells=[[0,12],[1,12],[2,12],[3,12],[5,12],[6,12],[5,9],[7,12]];
-    for(const defend of [false,true]){
+    const whiteCells=[[4,4],[0,1],[1,1],[2,1],[3,1],[5,1],[3,4],[7,1]];
+    const blackCells=[[0,12],[1,12],[2,12],[3,12],[5,10],[6,12],[5,9],[7,12]];
+    for(const scenario of ['goal','both-updated','mixed']){
       const seatKeys={WHITE:crypto.randomBytes(24).toString('hex'),BLACK:crypto.randomBytes(24).toString('hex')};
-      const room='/api/rooms/'+(await call('/api/rooms',seatKeys.WHITE,{protocol:2,seconds:60},201)).id;
-      await call(room+'/join',seatKeys.BLACK,{protocol:2});
+      const room='/api/rooms/'+(await call('/api/rooms',seatKeys.WHITE,{protocol:2,friendlyCatch:true,seconds:60},201)).id;
+      await call(room+'/join',seatKeys.BLACK,{protocol:2,friendlyCatch:scenario!=='mixed'});
       const board=new FootballMatch();let at=0;
       async function play(side,line){
         const delta=await call(room+'/play',seatKeys[side],{at,line});
@@ -122,12 +127,54 @@ const {FootballMatch}=require('../web/football.js'),arena=require('../web/arena.
           }
         }
       }
-      await play('BLACK','B 4 6');await play('WHITE','M 4 4 4 7');
+      function verifyTargets(){
+        const cells=board.cells(),before=board.message;
+        for(let from=0;from<cells.length;from++){
+          if(!/^[wb](king|rook|bishop|queen|knight)/.test(cells[from]))continue;
+          const side=cells[from][0]==='w'?'WHITE':'BLACK';
+          for(const mode of ['M','K']){
+            const expected=[];
+            for(let to=0;to<cells.length;to++){
+              const line=[mode,Math.floor(from/14),from%14,Math.floor(to/14),to%14].join(' ');
+              if(!board.copyPosition().apply(side,line))expected.push(to);
+            }
+            assert.deepEqual(Array.from(board.legalTargets(from,mode)),expected);
+          }
+        }
+        assert.deepEqual(board.cells(),cells);assert.equal(board.message,before);
+      }
+      await play('BLACK','B 4 5');verifyTargets();
+      const loose=board.copyPosition();
+      assert.equal(loose.catchSource('WHITE'),'loose');
+      assert.equal(arena.bot('WHITE',20,[3200,170,100,9000]).choose(loose),'C WHITE');
+      assert.equal(loose.apply('WHITE','C WHITE'),'');
+      assert.equal(loose.cells()[3*14+4],'wking*');
+      assert.ok(board.legalTargets(4*14+4,'M').includes(4*14+7));
+      await play('WHITE','M 4 4 4 7');verifyTargets();
       assert.equal(board.cells()[4*14+7],'wrook*');
       await play('WHITE','M 4 7 4 10');
-      if(defend){
+      assert.equal(board.legalTargets(4*14+10,'M').length,0);
+      assert.ok(board.legalTargets(4*14+10,'K').includes(4*14+13));
+      if(scenario!=='goal'){
+        assert.equal(board.catchSource('BLACK'),'opponent');
         await play('BLACK','C BLACK');assert.equal(board.cells()[5*14+9],'bking*');
-        await play('BLACK','K 5 9 5 12');assert.equal(board.cells()[5*14+12],'bbishop*');
+        await play('BLACK','K 5 9 5 10');assert.equal(board.cells()[5*14+10],'bbishop*');
+        assert.equal(board.catchSource('BLACK'),'own');
+        const bot=arena.bot('BLACK',20,[3200,170,100,9000]);
+        assert.equal(bot.choose(board),'C BLACK');
+        if(scenario==='mixed'){
+          await call(room+'/play',seatKeys.BLACK,{at,line:'C BLACK'},409);
+          assert.equal((await call(room,seatKeys.WHITE)).actions.length,at);
+        }else{
+          const beforeTurns=board.turns;
+          await play('BLACK','C BLACK');assert.equal(board.cells()[5*14+9],'bking*');
+          assert.equal(board.cells()[5*14+10],'bbishop');assert.equal(board.turns,beforeTurns);
+          const replay=new FootballMatch();
+          for(const [s,l] of (await call(room,seatKeys.WHITE)).actions)assert.equal(replay.apply(s,l),'');
+          assert.deepEqual(replay.cells(),board.cells());
+          assert.equal(replay.apply('BLACK','K 5 9 5 10'),'');
+          assert.notEqual(bot.choose(replay),'C BLACK');
+        }
       }else{
         await play('WHITE','K 4 10 4 13');assert.equal(board.winner,'WHITE');
         assert.ok((await call(room,seatKeys.BLACK)).closed);

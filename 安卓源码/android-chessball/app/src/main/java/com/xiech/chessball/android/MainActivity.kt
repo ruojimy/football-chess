@@ -504,14 +504,7 @@ private fun describeAction(action: GameAction): String =
     }
 
 private fun describeCatch(before: GameState, side: Side, actor: String): String? {
-    val king = before.board.positions().firstOrNull { pos ->
-        before.board[pos].piece?.let { it.side == side && it.kind == PieceKind.KING } == true
-    } ?: return null
-    val source = adjacentEight(king).firstOrNull { pos ->
-        before.board[pos].piece?.let { it.hasBall && it.side != side } == true
-    } ?: adjacentEight(king).firstOrNull { pos ->
-        before.board[pos].looseBall
-    } ?: return null
+    val (king, source) = ChessballRules.kingCatchPositions(before, side) ?: return null
 
     val sourceText = before.board[source].piece?.let {
         "从${coord(source)}抢下${ChessballRules.sideName(it.side)}持球${pieceName(it.kind)}"
@@ -519,16 +512,6 @@ private fun describeCatch(before: GameState, side: Side, actor: String): String?
 
     return "$actor${ChessballRules.sideName(side)}王在${coord(king)}发动王八格抢球，$sourceText。"
 }
-
-private fun adjacentEight(pos: Position): List<Position> =
-    buildList {
-        for (r in pos.row - 1..pos.row + 1) {
-            for (c in pos.col - 1..pos.col + 1) {
-                val next = Position(r, c)
-                if (next != pos && next.inside() && r in 0..8 && c in 1..12) add(next)
-            }
-        }
-    }
 
 private fun coord(pos: Position): String = "(${pos.row},${pos.col})"
 

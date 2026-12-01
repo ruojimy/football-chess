@@ -55,6 +55,25 @@ class FootballMatch {
         state = result.state.copy(records = emptyList())
         return ""
     }
+    fun copyPosition(): FootballMatch = FootballMatch().also { it.state = state }
+    fun catchSource(side: String): String {
+        val team = Side.valueOf(side)
+        val source = ChessballRules.kingCatchPositions(state, team)?.second ?: return ""
+        val holder = state.board[source].piece ?: return "loose"
+        return if (holder.side == team) "own" else "opponent"
+    }
+    fun legalTargets(fromIndex: Int, mode: String): IntArray {
+        if (state.phase != GamePhase.PLAY || fromIndex !in 0 until BOARD_ROWS * BOARD_COLS) return intArrayOf()
+        val from = Position(fromIndex / BOARD_COLS, fromIndex % BOARD_COLS)
+        val piece = state.board[from].piece ?: return intArrayOf()
+        if (piece.side != ChessballRules.activeSide(state)) return intArrayOf()
+        if (mode != "M" && mode != "K" || mode == "K" && !piece.hasBall) return intArrayOf()
+        return state.board.positions().filter { to ->
+            if (!state.board[to].terrain.isBoardCell) return@filter false
+            val action = if (mode == "K") GameAction.Kick(from, to) else GameAction.Move(from, to)
+            ChessballRules.apply(state, action).accepted
+        }.map { it.row * BOARD_COLS + it.col }.toList().toIntArray()
+    }
     fun cells(): Array<String> = state.board.positions().map { pos ->
         val sq = state.board[pos]
         val piece = sq.piece
