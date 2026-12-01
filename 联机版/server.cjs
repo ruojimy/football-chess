@@ -5,6 +5,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const {FootballMatch} = require('./web/football.js');
 const model = require('./web/model.js');
+const FootballClock = require('./web/clock.js');
 const data = process.env.FOOTBALL_DATA || path.join(__dirname,'data');
 const rooms = new Map(), quotas = new Map();
 const hash = s => crypto.createHash('sha256').update(s).digest('hex');
@@ -41,8 +42,65 @@ function send(res,status,obj) {
   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
   res.end(obj===undefined?undefined:JSON.stringify(obj));
 }
-function view(room,from=0) {
-  return {id:room.id,revision:room.revision,joined:!!room.black,closed:room.closed,from,actions:room.log.slice(from)};
+const opposite = side => side==='WHITE'?'BLACK':'WHITE';
+const colorName=side=>side==='WHITE'?'白':'黑';
+function flagFall(r,now){
+  const side=r.clock?.active;
+  if(!side||r.clock.remaining(side,now)>0)return false;
+  finishGame(r,colorName(side)+'方超时，'+colorName(opposite(side))+'方胜',now);
+  notify(r);return true;
+}
+function switchClock(r,now){
+  if(!r.clock)return;
+  clearTimeout(r.alarm);
+  const side=r.guest&&!r.closed?r.match.actor:null;
+  r.clock.run(side,now);
+  if(side)r.alarm=setTimeout(()=>{
+    const at=performance.now();
+    if(!flagFall(r,at))switchClock(r,at);
+  },Math.ceil(r.clock.remaining(side,now))).unref();
+}
+function finishGame(r,result,now){
+  r.closed=result;
+  if(r.offer){r.offer=null;r.offerVersion++;}
+  switchClock(r,now);
+}
+function view(r,key,from,round) {
+  if(round!==r.round)from=0;
+  const host=key===r.host;
+  return {id:r.id,revision:r.revision,joined:!!r.guest,closed:r.closed,left:r.left,host,side:host?r.hostSide:opposite(r.hostSide),
+    round:r.round,canRematch:r.hostModern&&r.guestModern,offer:r.offer,offerVersion:r.offerVersion,from,actions:r.log.slice(from),
+    seconds:r.seconds,clock:r.clock?.snapshot(performance.now())||null};
+}
+function rematch(r,side,b,now) {
+  if(!r.guest||r.left||!r.hostModern||!r.guestModern)die(409,'双方需使用新版并留在房间内');
+  if(b.round!==r.round||b.offerVersion!==r.offerVersion)die(409,'重开状态已变化，请查看房间');
+  if(b.action==='offer'){
+    if(r.offer)die(409,'已有申请等待答复');
+    if(b.kind==='draw'){
+      if(r.closed)die(409,'本局已结束');r.offer={by:side,kind:'draw'};
+    }else{
+      if(typeof b.swap!=='boolean')die(400,'换边选项无效');
+      r.offer={by:side,kind:'rematch',swap:b.swap};
+    }
+  }else{
+    if(!r.offer)die(409,'当前没有重开申请');
+    if(b.action==='cancel'){
+      if(side!==r.offer.by)die(403,'只能撤回自己的申请');
+    }else if(b.action==='accept'||b.action==='decline'){
+      if(side===r.offer.by)die(403,'请等待对手答复');
+      if(b.action==='accept'){
+        if(r.offer.kind==='draw'){
+          finishGame(r,'双方同意和棋',now);notify(r);return;
+        }
+        if(r.offer.swap)r.hostSide=opposite(r.hostSide);
+        r.round++;r.match=new FootballMatch();r.log=[];r.closed='';
+        if(r.seconds){r.clock=new FootballClock(r.seconds);switchClock(r,now);}
+      }
+    }else die(400,'未知的重开操作');
+    r.offer=null;
+  }
+  r.offerVersion++;notify(r);
 }
 function notify(r) {
   r.revision++; r.updated=Date.now();
@@ -59,7 +117,7 @@ function candidate(b,ip) {
   const next=[...inbox,{id,generation:b.generation,weights:b.weights,seed:b.seed,games:b.games,white:b.white,black:b.black}];
   save('inbox',next);inbox=next;return {id};
 }
-const statics = new Set(['index.html','app.js','client.js','game-worker.js','arena.js','football.js','model.js','style.css']);
+const statics = new Set(['index.html','app.js','client.js','game-worker.js','arena.js','football.js','model.js','clock.js','style.css']);
 const extensions={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.png':'image/png','.exe':'application/octet-stream','.apk':'application/vnd.android.package-archive'};
 const server=http.createServer(async(req,res)=>{
   try {
@@ -86,7 +144,9 @@ const server=http.createServer(async(req,res)=>{
     }
     if(method==='GET'&&p==='/health')return send(res,200,{game:'football-chess',ok:true,rooms:rooms.size});
     if(method==='GET'&&p==='/api/champion')return send(res,200,champion);
-    if(method==='GET'&&p==='/api/rooms')return send(res,200,[...rooms.values()].filter(r=>!r.black&&!r.closed).map(r=>({id:r.id})));
+    if(method==='GET'&&p==='/api/rooms')return send(res,200,[...rooms.values()]
+      .filter(r=>!r.guest&&!r.closed&&(r.hostSide==='WHITE'&&!r.seconds||u.searchParams.get('protocol')==='2'))
+      .map(r=>({id:r.id,side:opposite(r.hostSide),seconds:r.seconds})));
     if(method==='POST'&&!publicTraining&&req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)die(403,'来源不符');
     const bearer=(req.headers.authorization||'').match(/^Bearer ([A-Za-z0-9_-]{32,96})$/)?.[1];
     const b=method==='POST'?await body(req):{};
@@ -111,44 +171,73 @@ const server=http.createServer(async(req,res)=>{
     if(method==='POST'&&p==='/api/rooms'){
       const id=hash('room:'+key).slice(0,12);
       if(!rooms.has(id)){
+        const preference=b.side===undefined?'WHITE':b.side;
+        const seconds=b.seconds??0;
+        if(!Number.isInteger(seconds)||seconds<0||seconds>86400)die(400,'每方总用时须在 0 秒至 24 小时之间');
+        if(!['WHITE','BLACK','RANDOM'].includes(preference))die(400,'无效先后手');
+        const hostSide=preference==='RANDOM'?(crypto.randomInt(2)?'WHITE':'BLACK'):preference;
         limit('create:'+ip,12,600000);if(rooms.size>=64)die(503,'大厅已满');
-        rooms.set(id,{id,white:key,black:null,match:new FootballMatch(),log:[],revision:0,closed:'',updated:Date.now(),watchers:new Map()});
+        rooms.set(id,{id,host:key,guest:null,hostSide,hostModern:b.protocol===2,guestModern:false,round:1,offer:null,offerVersion:0,
+          seconds,clock:seconds?new FootballClock(seconds):null,alarm:null,match:new FootballMatch(),log:[],revision:0,closed:'',left:false,updated:Date.now(),watchers:new Map()});
       }
-      return send(res,201,{id,side:'WHITE'});
+      return send(res,201,{id,side:rooms.get(id).hostSide,protocol:2});
     }
-    const match=/^\/api\/rooms\/([0-9a-f]{12})(?:\/(join|play|leave))?$/.exec(p);
+    const match=/^\/api\/rooms\/([0-9a-f]{12})(?:\/(join|play|leave|side|rematch|resign))?$/.exec(p);
     const r=match&&rooms.get(match[1]);if(!r)die(404,'房间已关闭');
-    const op=match[2];
+    const op=match[2],now=performance.now();
+    flagFall(r,now);
     if(method==='POST'&&op==='join'){
-      if(r.closed||key===r.white||r.black&&r.black!==key)die(409,'房间已满或已结束');
-      if(!r.black){r.black=key;notify(r);}return send(res,200,{id:r.id,side:'BLACK'});
+      if(r.closed||key===r.host||r.guest&&r.guest!==key)die(409,'房间已满或已结束');
+      if(!r.guest){
+        if((r.seconds||r.hostSide==='BLACK')&&b.protocol!==2)die(409,'请更新客户端再加入该房间');
+        if(b.side!==undefined&&b.side!==opposite(r.hostSide))die(409,'房主已更换先后手，请刷新后加入');
+        r.guest=key;r.guestModern=b.protocol===2;switchClock(r,now);notify(r);
+      }
+      return send(res,200,{id:r.id,side:opposite(r.hostSide),protocol:2});
     }
-    const side=key===r.white?'WHITE':key===r.black?'BLACK':null;if(!side)die(403,'座位凭证无效');
+    const side=key===r.host?r.hostSide:key===r.guest?opposite(r.hostSide):null;if(!side)die(403,'座位凭证无效');
     if(method==='GET'&&!op){
       const from=Number(u.searchParams.get('from')||0);
-      if(!Number.isInteger(from)||from<0||from>r.log.length)die(400,'无效步数');
-      if(u.searchParams.get('since')!==String(r.revision)||from!==r.log.length)return send(res,200,view(r,from));
-      r.watchers.get(side)?.();
-      const finish=()=>{clearTimeout(timer);r.watchers.delete(side);res.off('close',finish);
-        if(r.revision===Number(u.searchParams.get('since')))send(res,204);else send(res,200,view(r,from));};
-      const timer=setTimeout(finish,20000);r.watchers.set(side,finish);res.on('close',finish);return;
+      const round=Number(u.searchParams.get('round')??1);
+      if(!Number.isInteger(from)||from<0||round===r.round&&from>r.log.length)die(400,'无效步数');
+      if(u.searchParams.get('since')!==String(r.revision)||from!==r.log.length||round!==r.round)return send(res,200,view(r,key,from,round));
+      r.watchers.get(key)?.();
+      const finish=()=>{clearTimeout(timer);r.watchers.delete(key);res.off('close',finish);
+        if(r.revision===Number(u.searchParams.get('since')))send(res,204);else send(res,200,view(r,key,from,round));};
+      const timer=setTimeout(finish,20000);r.watchers.set(key,finish);res.on('close',finish);return;
     }
     if(method==='POST'&&op==='leave'){
-      if(!r.closed){r.closed=side==='WHITE'?'白方已退出':'黑方已退出';notify(r);}return send(res,200,{ok:true});
+      if(!r.left){r.left=true;finishGame(r,r.closed||colorName(side)+'方已退出',now);notify(r);}return send(res,200,{ok:true});
+    }
+    if(method==='POST'&&op==='side'){
+      if(key!==r.host||r.guest||r.closed||b.revision!==r.revision)die(409,'仅房主可在对手入座前更换先后手');
+      if(!['WHITE','BLACK'].includes(b.side))die(400,'无效先后手');
+      r.hostSide=b.side;notify(r);return send(res,200,view(r,key,0,r.round));
+    }
+    if(method==='POST'&&op==='rematch'){
+      const from=Number.isInteger(b.at)&&b.at>=0&&b.at<=r.log.length?b.at:0;
+      rematch(r,side,b,now);return send(res,200,view(r,key,from,b.round));
+    }
+    if(method==='POST'&&op==='resign'){
+      if(!r.guest||r.closed||b.round!==r.round)die(409,'请查看当前棋局');
+      finishGame(r,colorName(side)+'方认输，'+colorName(opposite(side))+'方胜',now);
+      notify(r);return send(res,200,view(r,key,0,b.round));
     }
     if(method!=='POST'||op!=='play')die(404,'未知操作');
-    if(!r.black||r.closed||r.match.winner||b.at!==r.log.length)die(409,'请同步最新局面');
+    if(!r.guest||r.closed||r.match.winner||b.at!==r.log.length||(b.round??1)!==r.round)die(409,'请同步最新局面');
     if(typeof b.line!=='string'||b.line.length>30)die(400,'无效着法');
     const err=r.match.apply(side,b.line);if(err)die(400,err);
-    r.log.push([side,b.line]);if(r.match.winner)r.closed=r.match.message;
-    if(!r.closed && r.log.length>=1600)r.closed='达到联机上限，和棋';
-    notify(r);return send(res,200,view(r,b.at));
+    r.log.push([side,b.line]);
+    if(r.match.winner)finishGame(r,r.match.message,now);
+    else if(r.log.length>=1600)finishGame(r,'达到联机上限，和棋',now);
+    else switchClock(r,now);
+    notify(r);return send(res,200,view(r,key,b.at,r.round));
   }catch(e){send(res,e.status||500,{error:e.status?e.message:'服务暂时不可用'});}
 });
 setInterval(()=>{
   const now=Date.now();
-  for(const [id,r] of rooms){if(now-r.updated>(r.closed?600000:r.black?7200000:900000)){
-    r.closed='房间已到期';notify(r);rooms.delete(id);}}
+  for(const [id,r] of rooms){if(now-r.updated>(r.closed?600000:r.guest?Math.max(7200000,r.seconds*1000+60000):900000)){
+    r.left=true;finishGame(r,'房间已到期',performance.now());notify(r);rooms.delete(id);}}
   for(const [k,v] of quotas)if(now>=v.until)quotas.delete(k);
 },30000).unref();
 server.maxConnections=180;
